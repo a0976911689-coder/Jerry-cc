@@ -1,0 +1,13 @@
+{
+  "name": "baibai-basket-video",
+  "private": true,
+  "description": "短影音《拜拜禮籃，去哪找？來找我吧》：HTML 動畫 → MP4",
+  "type": "module",
+  "scripts": {
+    "render": "node render.mjs"
+  },
+  "dependencies": {
+    "@fontsource/noto-sans-tc": "^5.2.0",
+    "@fontsource/noto-serif-tc": "^5.2.0"
+  }
+}

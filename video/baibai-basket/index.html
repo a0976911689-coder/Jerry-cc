@@ -1,0 +1,582 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>拜拜禮籃，去哪找？</title>
+<link rel="stylesheet" href="node_modules/@fontsource/noto-sans-tc/500.css">
+<link rel="stylesheet" href="node_modules/@fontsource/noto-sans-tc/700.css">
+<link rel="stylesheet" href="node_modules/@fontsource/noto-sans-tc/900.css">
+<link rel="stylesheet" href="node_modules/@fontsource/noto-serif-tc/900.css">
+<style>
+  :root {
+    --paper: #faf6ef;
+    --wine: #722f37;
+    --wine-dk: #5a232a;
+    --ink: #3a2a26;
+    --rule: #d9c9b6;
+    --tan: #b8a58a;
+    --gold: #f2c94c;
+    --sea: #e8dfd0;
+    --serif: 'Noto Serif TC', serif;
+    --sans: 'Noto Sans TC', sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: #111; overflow: hidden; }
+  body { font-family: var(--sans); color: var(--ink); }
+  #stage {
+    position: absolute; left: 0; top: 0;
+    width: 1080px; height: 1920px; overflow: hidden;
+    background: var(--paper); transform-origin: 0 0;
+  }
+  .scene { position: absolute; inset: 0; opacity: 0; overflow: hidden; }
+  .abs { position: absolute; }
+  .paper { background: var(--paper); }
+  .serif { font-family: var(--serif); font-weight: 900; }
+  .card { background: #fff; border: 3px solid var(--tan); box-shadow: 6px 6px 0 var(--wine); }
+  .photo { background-size: cover; background-position: center; }
+  .k { color: var(--wine); font-weight: 900; }
+  .n { background: var(--gold); color: var(--ink); font-weight: 900; padding: 0 .14em; margin: 0 .04em; }
+
+  /* ---------- subtitle ---------- */
+  #sub {
+    position: absolute; left: 60px; top: 1430px; width: 960px; min-height: 210px;
+    display: flex; align-items: center; justify-content: center; text-align: center;
+    padding: 24px 40px; background: rgba(250,246,239,.97);
+    border: 4px solid var(--wine); box-shadow: 8px 8px 0 var(--wine);
+    font-size: 62px; line-height: 1.42; font-weight: 700; letter-spacing: .02em;
+    transform-origin: 50% 50%;
+  }
+
+  /* ---------- S1 ---------- */
+  #s1 { background: var(--wine); }
+  #s1 .pattern { position: absolute; inset: 0; opacity: .12;
+    background-image: repeating-linear-gradient(45deg, #fff 0 2px, transparent 2px 40px); }
+  #s1-photo { left: 160px; top: 600px; width: 760px; height: 1013px; border: 16px solid var(--paper); box-shadow: 14px 14px 0 var(--wine-dk); }
+  .t1 { left: 70px; color: var(--paper); font-size: 150px; line-height: 1; white-space: nowrap; }
+  #s1-l1 { top: 170px; }
+  #s1-l2 { top: 360px; color: var(--gold); }
+  #s1-stamp { left: 150px; top: 1450px; width: 780px; height: 220px; background: var(--gold); color: var(--wine);
+    display: flex; align-items: center; justify-content: center; font-size: 150px;
+    box-shadow: 12px 12px 0 var(--wine-dk); border: 6px solid var(--wine-dk); }
+
+  /* ---------- S2 ---------- */
+  #s2-logo { left: 360px; top: 150px; width: 360px; }
+  #s2-tag { left: 0; width: 1080px; top: 720px; text-align: center; }
+  #s2-tag span { display: inline-block; background: var(--wine); color: var(--paper); font-size: 64px; padding: 14px 40px; font-weight: 900; letter-spacing: .08em; }
+  #s2-seal { left: 330px; top: 900px; width: 420px; height: 420px; border: 12px solid var(--wine); color: var(--wine);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--paper);
+    outline: 4px solid var(--wine); outline-offset: -30px; }
+  #s2-seal .sm { font-size: 48px; font-weight: 900; letter-spacing: .3em; margin-left: .3em; }
+  #s2-seal .big { font-size: 112px; line-height: 1.15; white-space: nowrap; }
+  #s2-years { left: 0; width: 1080px; top: 1356px; text-align: center; font-size: 46px; font-weight: 700; color: var(--ink); }
+  #s2-years b { color: var(--wine); font-size: 64px; }
+
+  /* ---------- S3 ---------- */
+  #s3-photo { left: 220px; top: 110px; width: 640px; height: 853px; border: 14px solid #fff; box-shadow: 10px 10px 0 var(--wine); transform-origin: 0 0; }
+  #s3-banner { left: 200px; top: 1060px; transform-origin: 0 0; background: var(--wine); color: var(--paper); font-size: 76px; padding: 18px 42px; white-space: nowrap; box-shadow: 8px 8px 0 var(--gold); }
+  #s3-price { left: 560px; top: 850px; transform-origin: 0 0; background: var(--gold); color: var(--wine); font-size: 128px; padding: 6px 34px; white-space: nowrap; border: 5px solid var(--wine); box-shadow: 8px 8px 0 var(--wine); font-family: var(--sans); font-weight: 900; }
+  #s3-price small { font-size: 60px; }
+  #s3-five { left: 545px; top: 470px; font-size: 52px; font-weight: 900; white-space: nowrap; }
+  #s3-five b { color: var(--wine); font-size: 150px; font-family: var(--serif); vertical-align: -18px; margin: 0 8px; }
+  .row { left: 70px; width: 940px; height: 140px; display: flex; align-items: center; padding: 0 34px 0 24px; gap: 26px; }
+  .row svg { width: 104px; height: 104px; flex: none; }
+  .row .nm { font-family: var(--serif); font-weight: 900; font-size: 66px; }
+  .row .mean { margin-left: auto; font-size: 54px; font-weight: 900; color: var(--wine); background: var(--gold); padding: 0 18px; }
+  .halves { left: 70px; width: 940px; height: 140px; display: flex; gap: 20px; }
+  .halves > div { flex: 1; display: flex; align-items: center; justify-content: center; gap: 18px; font-size: 56px; font-weight: 900; }
+  .q { background: var(--wine) !important; color: var(--paper); border-color: var(--wine-dk) !important; box-shadow: 6px 6px 0 var(--tan) !important; }
+
+  /* ---------- S4 ---------- */
+  #s4-head { left: 0; width: 1080px; top: 160px; text-align: center; font-size: 100px; color: var(--ink); }
+  #s4-head b { color: var(--wine); }
+  .flip { top: 370px; width: 430px; height: 560px; perspective: 1600px; }
+  .flip .in { position: absolute; inset: 0; transform-style: preserve-3d; }
+  .flip .face { position: absolute; inset: 0; backface-visibility: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .flip .back { background: var(--wine); color: var(--gold); font-size: 300px; font-family: var(--serif); font-weight: 900; border: 6px solid var(--wine-dk); box-shadow: 10px 10px 0 var(--tan); }
+  .flip .front { transform: rotateY(180deg); background: #fff; border: 6px solid var(--wine); box-shadow: 10px 10px 0 var(--wine); }
+  .flip .front .big { font-family: var(--serif); font-weight: 900; font-size: 150px; color: var(--wine); line-height: 1.1; }
+  .flip .front .sm { font-size: 54px; font-weight: 900; background: var(--gold); padding: 2px 20px; margin-top: 20px; }
+  .flip .front svg { width: 150px; height: 150px; margin-bottom: 10px; }
+  .badge { top: 1060px; height: 150px; display: flex; align-items: center; justify-content: center; gap: 12px; font-size: 46px; white-space: nowrap; font-weight: 900; background: #fff; border: 4px solid var(--wine); box-shadow: 6px 6px 0 var(--wine); }
+  .badge svg { width: 46px; height: 46px; flex: none; }
+
+  /* ---------- S5 ---------- */
+  #s5-photo { left: -180px; top: 0; width: 1440px; height: 1920px; transform-origin: 720px 900px; }
+  #s5-shade { position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(0,0,0,.25), rgba(0,0,0,0) 25%, rgba(0,0,0,0) 60%, rgba(0,0,0,.45)); }
+  .callout { font-size: 58px; font-weight: 900; color: var(--wine); background: var(--paper); border: 4px solid var(--wine); box-shadow: 6px 6px 0 var(--wine-dk); padding: 8px 26px; white-space: nowrap; }
+  .dot { width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%; background: var(--gold); border: 6px solid var(--wine); }
+  svg#s5-lines { position: absolute; inset: 0; }
+  #s5-stamp { left: 140px; top: 150px; width: 800px; height: 200px; background: var(--gold); color: var(--wine); font-size: 110px; display: flex; align-items: center; justify-content: center; border: 6px solid var(--wine); box-shadow: 12px 12px 0 var(--wine); }
+
+  /* ---------- S6 ---------- */
+  #s6-head { left: 0; width: 1080px; top: 130px; text-align: center; font-size: 100px; }
+  #s6-head b { color: var(--wine); }
+  .dcard { top: 300px; width: 450px; height: 400px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .dcard .lbl { font-size: 58px; font-weight: 900; }
+  .dcard .lbl small { font-size: 36px; color: var(--tan); font-weight: 700; display: block; text-align: center; }
+  .dcard .num { font-family: var(--serif); font-weight: 900; font-size: 190px; line-height: 1; color: var(--wine); }
+  .dcard .num span { font-family: var(--sans); font-size: 56px; color: var(--ink); margin-left: 6px; }
+  #s6-cal { left: 70px; top: 770px; width: 940px; height: 600px; padding: 20px; }
+  #s6-cal .cap { font-size: 46px; font-weight: 900; text-align: center; height: 70px; color: var(--wine); border-bottom: 3px solid var(--rule); margin-bottom: 14px; }
+  #s6-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
+  #s6-grid div { height: 78px; display: flex; align-items: center; justify-content: center; font-size: 38px; font-weight: 700; color: var(--ink); background: var(--paper); border: 2px solid var(--rule); }
+  #s6-grid div.hi { background: var(--wine); color: var(--paper); border-color: var(--wine); font-weight: 900; }
+  #s6-god { left: 680px; top: 738px; background: var(--gold); color: var(--wine); font-size: 54px; font-weight: 900; padding: 10px 26px; border: 4px solid var(--wine); box-shadow: 6px 6px 0 var(--wine); white-space: nowrap; }
+
+  /* ---------- S7 ---------- */
+  #s7-head { left: 0; width: 1080px; top: 120px; text-align: center; font-size: 96px; }
+  #s7-head b { color: var(--wine); }
+  svg#s7-map { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; }
+  .pin { width: 0; height: 0; }
+  .pin .lab { position: absolute; left: 0; top: 0; transform: translate(-50%, 16px); white-space: nowrap; font-size: 56px; font-weight: 900; color: var(--ink); background: var(--paper); border: 3px solid var(--wine); padding: 2px 20px; }
+  .pin .mk { position: absolute; left: -30px; top: -76px; width: 60px; height: 80px; }
+  .pin.home .lab { background: var(--wine); color: var(--paper); }
+  #s7-fee { left: 600px; top: 960px; background: var(--gold); color: var(--wine); font-size: 58px; font-weight: 900; padding: 10px 28px; border: 4px solid var(--wine); box-shadow: 6px 6px 0 var(--wine); white-space: nowrap; }
+  #s7-truck { width: 170px; height: 110px; margin: -100px 0 0 -85px; }
+  #s7-pick { left: 70px; top: 1190px; width: 940px; height: 180px; display: flex; align-items: center; gap: 26px; padding: 0 34px; }
+  #s7-pick svg { width: 110px; height: 110px; flex: none; }
+  #s7-pick .a { font-size: 54px; font-weight: 900; }
+  #s7-pick .a span { color: var(--wine); }
+  #s7-pick .b { font-size: 38px; font-weight: 700; color: var(--tan); margin-top: 4px; }
+
+  /* ---------- S8 ---------- */
+  #s8-logo { left: 90px; top: 90px; width: 190px; }
+  #s8-name { left: 320px; top: 130px; font-size: 112px; color: var(--wine); white-space: nowrap; }
+  #s8-since { left: 326px; top: 280px; font-size: 46px; font-weight: 900; background: var(--gold); padding: 0 18px; white-space: nowrap; }
+  #s8-qr { left: 280px; top: 410px; width: 520px; padding: 24px 24px 14px; text-align: center; }
+  #s8-qr img { width: 466px; height: 466px; display: block; }
+  #s8-qr div { font-size: 50px; font-weight: 900; color: var(--wine); margin-top: 6px; }
+  #s8-fb { left: 70px; top: 1060px; width: 940px; height: 130px; display: flex; align-items: center; gap: 22px; padding: 0 26px; background: #fff; border: 4px solid var(--ink); box-shadow: 8px 8px 0 var(--wine); }
+  #s8-fb .fb { flex: none; width: 88px; height: 88px; background: #1877f2; color: #fff; font-size: 52px; font-weight: 900; display: flex; align-items: center; justify-content: center; }
+  #s8-fb .txt { font-size: 64px; font-weight: 900; color: var(--ink); white-space: nowrap; }
+  #s8-fb .cur { display: inline-block; width: 6px; height: 64px; background: var(--wine); vertical-align: -8px; margin-left: 6px; }
+  #s8-fb svg { width: 66px; height: 66px; margin-left: auto; flex: none; }
+  #s8-contact { left: 70px; top: 1228px; width: 940px; display: flex; flex-direction: column; gap: 10px; }
+  #s8-contact > div { display: flex; align-items: center; gap: 18px; white-space: nowrap; }
+  #s8-contact svg { width: 60px; height: 60px; flex: none; }
+  #s8-contact .ph { font-size: 70px; font-weight: 900; color: var(--wine); letter-spacing: .03em; }
+  #s8-contact .ad { font-size: 50px; font-weight: 700; }
+
+  #warm { position: absolute; left: 0; top: 0; width: 10px; height: 10px; overflow: hidden; opacity: 0; white-space: nowrap; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="stage">
+
+  <!-- S1 0–5：片頭 -->
+  <section class="scene" id="s1">
+    <div class="pattern"></div>
+    <div class="abs photo" id="s1-photo" style="background-image:url(assets/basket-shop.jpg)"></div>
+    <div class="abs t1 serif" id="s1-l1">拜拜禮籃，</div>
+    <div class="abs t1 serif" id="s1-l2">去哪找？</div>
+    <div class="abs serif" id="s1-stamp">來找我吧！</div>
+  </section>
+
+  <!-- S2 5–11：一甲子 -->
+  <section class="scene paper" id="s2">
+    <img class="abs" id="s2-logo" src="assets/logo.png" alt="英仔果子行">
+    <div class="abs" id="s2-tag"><span>高雄・梓官・蚵仔寮</span></div>
+    <div class="abs" id="s2-seal"><div class="sm">在地經營</div><div class="big serif">一甲子</div></div>
+    <div class="abs" id="s2-years">已經 <b id="s2-count">60</b> 年</div>
+  </section>
+
+  <!-- S3 11–22：宮廟專屬配置版本 -->
+  <section class="scene paper" id="s3">
+    <div class="abs photo" id="s3-photo" style="background-image:url(assets/basket-shop.jpg)"></div>
+    <div class="abs" id="s3-five">裝滿<b>5</b>種水果</div>
+    <div class="abs serif" id="s3-banner">宮廟專屬配置版本</div>
+    <div class="abs" id="s3-price"><small>NT$</small>600</div>
+    <div class="abs row card" id="r1" style="top:740px"><svg viewBox="0 0 100 100"><use href="#i-pine"/></svg><span class="nm">鳳梨</span><span class="mean">旺旺來</span></div>
+    <div class="abs row card" id="r2" style="top:900px"><svg viewBox="0 0 100 100"><use href="#i-apple"/></svg><span class="nm">蘋果</span><span class="mean">保平安</span></div>
+    <div class="abs row card" id="r3" style="top:1060px"><svg viewBox="0 0 100 100"><use href="#i-orange"/></svg><span class="nm">橘子</span><span class="mean">大吉大利</span></div>
+    <div class="abs halves" id="r4" style="top:1220px">
+      <div class="card q">＋ 當季水果</div><div class="card q">＋ 當季水果</div>
+    </div>
+  </section>
+
+  <!-- S4 22–29：當季兩樣 -->
+  <section class="scene paper" id="s4">
+    <div class="abs serif" id="s4-head">另外<b>兩樣</b>？</div>
+    <div class="abs flip" id="f1" style="left:85px"><div class="in">
+      <div class="face back">?</div>
+      <div class="face front"><svg viewBox="0 0 100 100"><use href="#i-leaf"/></svg><div class="big">當季</div><div class="sm">新鮮採買</div></div>
+    </div></div>
+    <div class="abs flip" id="f2" style="left:565px"><div class="in">
+      <div class="face back">?</div>
+      <div class="face front"><svg viewBox="0 0 100 100"><use href="#i-leaf"/></svg><div class="big">當季</div><div class="sm">價錢合理</div></div>
+    </div></div>
+    <div class="abs badge" id="b1" style="left:70px;width:290px"><svg viewBox="0 0 100 100"><use href="#i-check"/></svg>品質好</div>
+    <div class="abs badge" id="b2" style="left:395px;width:290px"><svg viewBox="0 0 100 100"><use href="#i-check"/></svg>價格實在</div>
+    <div class="abs badge" id="b3" style="left:720px;width:290px"><svg viewBox="0 0 100 100"><use href="#i-check"/></svg>每籃新鮮</div>
+  </section>
+
+  <!-- S5 29–37：包裝 -->
+  <section class="scene" id="s5">
+    <div class="abs photo" id="s5-photo" style="background-image:url(assets/basket-temple.jpg)"></div>
+    <div id="s5-shade"></div>
+    <svg id="s5-lines" viewBox="0 0 1080 1920">
+      <line id="ln1" stroke="#722f37" stroke-width="7"/>
+      <line id="ln2" stroke="#722f37" stroke-width="7"/>
+      <line id="ln3" stroke="#722f37" stroke-width="7"/>
+    </svg>
+    <div class="abs dot" id="d1"></div><div class="abs dot" id="d2"></div><div class="abs dot" id="d3"></div>
+    <div class="abs callout" id="c1">竹編提籃</div>
+    <div class="abs callout" id="c2">紅緞帶</div>
+    <div class="abs callout" id="c3">網套包好</div>
+    <div class="abs serif" id="s5-stamp">體面又好看</div>
+  </section>
+
+  <!-- S6 37–45：提前預訂 -->
+  <section class="scene paper" id="s6">
+    <div class="abs serif" id="s6-head"><b>提早</b>預訂</div>
+    <div class="abs dcard card" id="dc1" style="left:70px"><div class="lbl">小量</div><div class="num">3<span>天前</span></div></div>
+    <div class="abs dcard card" id="dc2" style="left:560px"><div class="lbl">大量<small>10 份以上</small></div><div class="num">7<span>天前</span></div></div>
+    <div class="abs card" id="s6-cal"><div class="cap">農曆每月</div><div id="s6-grid"></div></div>
+    <div class="abs" id="s6-god">神明生日 ✓</div>
+  </section>
+
+  <!-- S7 45–52：配送 -->
+  <section class="scene paper" id="s7">
+    <svg id="s7-map" viewBox="0 0 1080 1920">
+      <path d="M0 300 L300 300 C 250 500, 330 650, 300 820 C 270 980, 340 1050, 320 1160 L 0 1160 Z" fill="#e8dfd0"/>
+      <g stroke="#b8a58a" stroke-width="5" fill="none" stroke-linecap="round">
+        <path d="M60 470 q30 -18 60 0 t60 0"/><path d="M80 700 q30 -18 60 0 t60 0"/><path d="M50 940 q30 -18 60 0 t60 0"/>
+      </g>
+      <text x="80" y="590" font-size="46" font-weight="900" fill="#b8a58a" font-family="Noto Sans TC">台灣海峽</text>
+      <path id="route" d="M 420 1010 C 470 900, 400 820, 430 730 S 420 560, 440 480 M 430 730 C 560 720, 680 690, 790 640" stroke="#722f37" stroke-width="8" fill="none" stroke-linecap="round"/>
+    </svg>
+    <div class="abs serif" id="s7-head"><b>配送</b>範圍</div>
+    <div class="abs pin" id="p1" style="left:440px;top:480px"><svg class="mk" viewBox="0 0 60 80"><use href="#i-pin"/></svg><div class="lab">永安</div></div>
+    <div class="abs pin" id="p2" style="left:430px;top:730px"><svg class="mk" viewBox="0 0 60 80"><use href="#i-pin"/></svg><div class="lab">彌陀</div></div>
+    <div class="abs pin" id="p4" style="left:790px;top:640px"><svg class="mk" viewBox="0 0 60 80"><use href="#i-pin"/></svg><div class="lab">岡山</div></div>
+    <div class="abs pin home" id="p3" style="left:420px;top:1010px"><svg class="mk" viewBox="0 0 60 80"><use href="#i-pin"/></svg><div class="lab">梓官・本店</div></div>
+    <svg class="abs" id="s7-truck" viewBox="0 0 170 110"><use href="#i-truck"/></svg>
+    <div class="abs" id="s7-fee">運費 NT$50</div>
+    <div class="abs card" id="s7-pick"><svg viewBox="0 0 100 100"><use href="#i-shop"/></svg><div><div class="a">其他地區：<span>來店自取</span></div><div class="b">梓官區通安路 215 號</div></div></div>
+  </section>
+
+  <!-- S8 52–60：結尾 -->
+  <section class="scene paper" id="s8">
+    <img class="abs" id="s8-logo" src="assets/logo.png" alt="">
+    <div class="abs serif" id="s8-name">英仔果子行</div>
+    <div class="abs" id="s8-since">梓官蚵仔寮・在地一甲子</div>
+    <div class="abs card" id="s8-qr"><img src="assets/line-qr.png" alt="LINE QR code"><div>LINE 訂購洽詢</div></div>
+    <div class="abs" id="s8-fb"><div class="fb">f</div><div class="txt"><span id="s8-type"></span><span class="cur" id="s8-cur"></span></div><svg viewBox="0 0 100 100"><use href="#i-search"/></svg></div>
+    <div class="abs" id="s8-contact">
+      <div id="s8-ph"><svg viewBox="0 0 100 100"><use href="#i-phone"/></svg><span class="ph">0912-987-065</span></div>
+      <div id="s8-ad"><svg viewBox="0 0 60 80"><use href="#i-pin"/></svg><span class="ad">高雄市梓官區通安路 215 號</span></div>
+    </div>
+  </section>
+
+  <div id="sub"></div>
+</div>
+
+<div id="warm"></div>
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="i-pine" viewBox="0 0 100 100">
+      <g fill="#4c8a3c"><path d="M50 4 L57 34 L43 34Z"/><path d="M30 12 L52 36 L40 40Z"/><path d="M70 12 L48 36 L60 40Z"/><path d="M18 26 L46 40 L38 44Z"/><path d="M82 26 L54 40 L62 44Z"/></g>
+      <ellipse cx="50" cy="68" rx="25" ry="29" fill="#e0a526" stroke="#a86f12" stroke-width="3"/>
+      <g stroke="#a86f12" stroke-width="2.5" fill="none"><path d="M30 52 L66 92"/><path d="M28 70 L52 96"/><path d="M40 42 L74 80"/><path d="M70 52 L34 92"/><path d="M72 70 L48 96"/><path d="M60 42 L26 80"/></g>
+    </symbol>
+    <symbol id="i-apple" viewBox="0 0 100 100">
+      <path d="M50 30 C 34 18, 10 26, 12 54 C 14 80, 32 96, 42 94 C 47 93, 53 93, 58 94 C 68 96, 86 80, 88 54 C 90 26, 66 18, 50 30Z" fill="#c8202e" stroke="#7d1219" stroke-width="3"/>
+      <path d="M50 30 C 50 20, 52 12, 56 6" stroke="#5a3a1c" stroke-width="5" fill="none" stroke-linecap="round"/>
+      <path d="M56 16 C 66 4, 82 8, 84 12 C 76 20, 64 22, 56 16Z" fill="#4c8a3c"/>
+      <ellipse cx="30" cy="48" rx="6" ry="11" fill="#fff" opacity=".45"/>
+    </symbol>
+    <symbol id="i-orange" viewBox="0 0 100 100">
+      <circle cx="50" cy="56" r="38" fill="#f0901c" stroke="#b5600c" stroke-width="3"/>
+      <path d="M50 20 C 56 8, 72 6, 78 10 C 72 20, 60 24, 50 20Z" fill="#4c8a3c"/>
+      <g fill="#c8700f" opacity=".55"><circle cx="36" cy="46" r="2.4"/><circle cx="60" cy="40" r="2.4"/><circle cx="68" cy="62" r="2.4"/><circle cx="44" cy="70" r="2.4"/><circle cx="54" cy="56" r="2.4"/><circle cx="30" cy="62" r="2.4"/></g>
+      <ellipse cx="34" cy="42" rx="6" ry="10" fill="#fff" opacity=".35"/>
+    </symbol>
+    <symbol id="i-leaf" viewBox="0 0 100 100">
+      <circle cx="50" cy="50" r="46" fill="#f2c94c"/>
+      <path d="M26 74 C 24 40, 50 22, 80 22 C 80 54, 60 78, 26 74Z" fill="#4c8a3c"/>
+      <path d="M28 72 C 44 56, 56 44, 72 32" stroke="#faf6ef" stroke-width="4" fill="none" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="i-check" viewBox="0 0 100 100">
+      <rect x="4" y="4" width="92" height="92" fill="#722f37"/>
+      <path d="M24 52 L42 70 L78 32" stroke="#faf6ef" stroke-width="12" fill="none" stroke-linecap="square"/>
+    </symbol>
+    <symbol id="i-pin" viewBox="0 0 60 80">
+      <path d="M30 78 C 30 78, 4 46, 4 28 A 26 26 0 0 1 56 28 C 56 46, 30 78, 30 78Z" fill="#722f37"/>
+      <circle cx="30" cy="28" r="10" fill="#faf6ef"/>
+    </symbol>
+    <symbol id="i-truck" viewBox="0 0 170 110">
+      <rect x="6" y="14" width="100" height="66" fill="#722f37"/>
+      <path d="M106 34 L140 34 L162 58 L162 80 L106 80Z" fill="#5a232a"/>
+      <path d="M114 40 L136 40 L152 58 L114 58Z" fill="#faf6ef"/>
+      <text x="56" y="58" text-anchor="middle" font-size="26" font-weight="900" fill="#f2c94c" font-family="Noto Sans TC">英仔</text>
+      <circle cx="38" cy="86" r="15" fill="#3a2a26"/><circle cx="38" cy="86" r="6" fill="#faf6ef"/>
+      <circle cx="134" cy="86" r="15" fill="#3a2a26"/><circle cx="134" cy="86" r="6" fill="#faf6ef"/>
+    </symbol>
+    <symbol id="i-shop" viewBox="0 0 100 100">
+      <rect x="4" y="4" width="92" height="92" fill="#722f37"/>
+      <path d="M16 40 L22 20 L78 20 L84 40Z" fill="#f2c94c"/>
+      <rect x="22" y="40" width="56" height="42" fill="#faf6ef"/>
+      <rect x="42" y="56" width="16" height="26" fill="#722f37"/>
+    </symbol>
+    <symbol id="i-search" viewBox="0 0 100 100">
+      <circle cx="42" cy="42" r="26" stroke="#3a2a26" stroke-width="10" fill="none"/>
+      <path d="M62 62 L88 88" stroke="#3a2a26" stroke-width="12" stroke-linecap="square"/>
+    </symbol>
+    <symbol id="i-phone" viewBox="0 0 100 100">
+      <rect x="4" y="4" width="92" height="92" fill="#722f37"/>
+      <path d="M30 22 L42 22 L46 38 L38 44 C 42 54, 48 60, 58 64 L64 56 L80 60 L80 72 C 80 78, 74 80, 70 80 C 44 78, 22 56, 20 30 C 20 26, 24 22, 30 22Z" fill="#faf6ef"/>
+    </symbol>
+  </defs>
+</svg>
+
+<script>
+const FPS = 30, DURATION = 60;
+
+// 字幕（逐字稿定稿）：[開始秒, 結束秒, 內容]
+// .k = 酒紅色重點字　.n = 黃底數字／價格
+const CUES = [
+  [0.0,  2.4, '拜拜禮籃，去哪找？'],
+  [2.4,  5.0, '來找我吧！'],
+  [5.0,  8.0, '<span class="k">英仔果子行</span>，在<span class="k">梓官蚵仔寮</span>'],
+  [8.0, 11.0, '經營<span class="n">一甲子</span>，<br>宮廟敬果交給我們最放心。'],
+  [11.0, 14.5, '<span class="k">宮廟專屬配置版本</span>，<br>一籃只要 <span class="n">NT$600</span>'],
+  [14.5, 17.0, '裝滿 <span class="n">5 種水果</span>：'],
+  [17.0, 19.0, '一顆<span class="k">鳳梨</span>旺旺來，'],
+  [19.0, 20.6, '<span class="k">蘋果</span>保平安，'],
+  [20.6, 22.0, '<span class="k">橘子</span>大吉大利。'],
+  [22.0, 25.5, '另外兩樣，挑<span class="k">當季</span>、品質好'],
+  [25.5, 29.0, '又<span class="k">價格實在</span>的水果，<br>每一籃都新鮮。'],
+  [29.0, 33.0, '竹籃、紅緞帶，<br>網套一顆一顆包好，'],
+  [33.0, 37.0, '擺上供桌<span class="k">體面又好看</span>。'],
+  [37.0, 41.0, '小量<span class="n">提前 3 天</span>、<br>大量<span class="n">提前 7 天</span>預訂，'],
+  [41.0, 45.0, '<span class="k">初一十五</span>、<span class="k">神明生日</span><br>都不怕訂不到。'],
+  [45.0, 48.5, '<span class="k">永安、彌陀、岡山、梓官</span><br>可以<span class="n">配送</span>，'],
+  [48.5, 52.0, '其他地區歡迎來店<span class="k">自取</span>。'],
+  [52.0, 56.0, '掃碼加 <span class="k">LINE</span> 訂購，'],
+  [56.0, 60.0, '或是 <span class="n">FB 搜尋</span><br><span class="k">「英仔果子行」</span>！'],
+];
+
+// 場景時間：[id, 開始, 結束]（下一場開始後 0.3 秒淡入）
+const SCENES = [['s1',0,5.3],['s2',5,11.3],['s3',11,22.3],['s4',22,29.3],['s5',29,37.3],['s6',37,45.3],['s7',45,52.3],['s8',52,60.1]];
+
+// ---------- 工具 ----------
+const $ = id => document.getElementById(id);
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const P = (t, a, b) => clamp((t - a) / (b - a));
+const lerp = (a, b, q) => a + (b - a) * q;
+const oCubic = q => 1 - Math.pow(1 - q, 3);
+const oBack = q => { const c = 1.70158, c3 = c + 1; return 1 + c3 * Math.pow(q - 1, 3) + c * Math.pow(q - 1, 2); };
+const ioSine = q => -(Math.cos(Math.PI * q) - 1) / 2;
+function pop(el, t, at, dur = .45, from = .5) {   // 彈出
+  const q = P(t, at, at + dur);
+  el.style.opacity = clamp(q * 3);
+  el.style.transform = `scale(${lerp(from, 1, oBack(q))})`;
+}
+function rise(el, t, at, dur = .5, dy = 60) {      // 由下滑入
+  const q = oCubic(P(t, at, at + dur));
+  el.style.opacity = q;
+  el.style.transform = `translateY(${(1 - q) * dy}px)`;
+}
+function slam(el, t, at, rot = -4, dur = .4) {     // 蓋章
+  const q = P(t, at, at + dur);
+  const s = q < 1 ? lerp(2.4, 1, oCubic(q)) : 1;
+  const shake = t > at + dur && t < at + dur + .3 ? Math.sin((t - at) * 90) * 6 * (1 - P(t, at + dur, at + dur + .3)) : 0;
+  el.style.opacity = clamp(q * 2);
+  el.style.transform = `translateX(${shake}px) rotate(${rot}deg) scale(${s})`;
+}
+
+// 農曆格子
+const LUNAR = ['初一','初二','初三','初四','初五','初六','初七','初八','初九','初十','十一','十二','十三','十四','十五','十六','十七','十八','十九','二十','廿一','廿二','廿三','廿四','廿五','廿六','廿七','廿八','廿九','三十'];
+$('s6-grid').innerHTML = LUNAR.map((d, i) => `<div data-i="${i}">${d}</div>`).join('');
+const cells = [...$('s6-grid').children];
+
+// S5 標註點（照片座標 → 畫面座標，之後再套縮放）
+const C5 = [
+  { c: 'c1', d: 'd1', l: 'ln1', pt: [925, 640], lab: [600, 380], at: 29.2 },
+  { c: 'c2', d: 'd2', l: 'ln2', pt: [500, 1100], lab: [560, 1250], at: 30.4 },
+  { c: 'c3', d: 'd3', l: 'ln3', pt: [150, 990], lab: [60, 760], at: 31.6 },
+];
+
+// 送貨路線
+const route = document.getElementById('route');
+const routeLen = route.getTotalLength();
+
+let lastCue = -1;
+function seek(t) {
+  // 場景
+  for (const [id, a, b] of SCENES) {
+    const el = $(id), vis = t >= a && t < b;
+    el.style.visibility = vis ? 'visible' : 'hidden';
+    el.style.opacity = id === 's1' ? 1 : oCubic(P(t, a, a + .3));
+  }
+
+  // 字幕
+  let ci = CUES.findIndex(c => t >= c[0] && t < c[1]);
+  if (ci < 0) ci = CUES.length - 1;
+  const sub = $('sub');
+  if (ci !== lastCue) { sub.innerHTML = `<div>${CUES[ci][2]}</div>`; lastCue = ci; }
+  const sq = P(t, CUES[ci][0], CUES[ci][0] + .22);
+  sub.style.visibility = t < 5 ? 'hidden' : 'visible';           // 片頭的大字就是字幕
+  sub.style.transform = `scale(${lerp(.94, 1, oBack(sq))})`;
+
+  // ---- S1 ----
+  if (t < 5.4) {
+    const ph = $('s1-photo');
+    const q = oCubic(P(t, 0, .8));
+    ph.style.opacity = q;
+    ph.style.transform = `translateY(${(1 - q) * 200}px) rotate(${lerp(6, -3, q)}deg) scale(${1 + t * .012})`;
+    const l1 = oCubic(P(t, .15, .6)), l2 = oCubic(P(t, .9, 1.35));
+    $('s1-l1').style.opacity = l1; $('s1-l1').style.transform = `translateX(${(1 - l1) * -300}px)`;
+    $('s1-l2').style.opacity = l2; $('s1-l2').style.transform = `translateX(${(1 - l2) * -300}px)`;
+    slam($('s1-stamp'), t, 2.4, -4);
+  }
+
+  // ---- S2 ----
+  if (t >= 5 && t < 11.4) {
+    pop($('s2-logo'), t, 5.1, .5, .3);
+    rise($('s2-tag'), t, 5.6);
+    slam($('s2-seal'), t, 8.0, -6, .35);
+    rise($('s2-years'), t, 8.4, .4, 40);
+    $('s2-count').textContent = Math.round(60 * oCubic(P(t, 8.4, 9.6)));
+  }
+
+  // ---- S3 ----
+  if (t >= 11 && t < 22.4) {
+    const m = ioSine(P(t, 14.5, 15.2));          // 版面 A → B
+    const ph = $('s3-photo');
+    const enter = oCubic(P(t, 11, 11.6));
+    ph.style.opacity = enter;
+    ph.style.transform = `translate(${lerp(0, -150, m)}px, ${lerp((1 - enter) * 80, 20, m)}px) rotate(${lerp(2, -2, m)}deg) scale(${lerp(1, .656, m)})`;
+    const bq = oCubic(P(t, 11.3, 11.8));
+    $('s3-banner').style.opacity = bq;
+    $('s3-banner').style.transform = `translate(${lerp((1 - bq) * 600, 345, m)}px, ${lerp(0, -880, m)}px) scale(${lerp(1, .62, m)})`;
+    const pq = P(t, 12.6, 13.0);
+    const pScale = pq < 1 ? lerp(2.2, 1, oCubic(pq)) : 1;
+    $('s3-price').style.opacity = clamp(pq * 2);
+    $('s3-price').style.transform = `translate(${lerp(0, -15, m)}px, ${lerp(0, -560, m)}px) rotate(${lerp(-7, -3, m)}deg) scale(${pScale * lerp(1, .9, m)})`;
+    rise($('s3-five'), t, 14.8, .45, 40);
+    rise($('r4'), t, 15.3, .45);
+    pop($('r1'), t, 17.0, .45, .7);
+    pop($('r2'), t, 19.0, .45, .7);
+    pop($('r3'), t, 20.6, .45, .7);
+  }
+
+  // ---- S4 ----
+  if (t >= 22 && t < 29.4) {
+    rise($('s4-head'), t, 22.1, .4, 40);
+    [['f1', 22.3, 23.0], ['f2', 22.5, 23.6]].forEach(([id, a, flip]) => {
+      const el = $(id), q = oCubic(P(t, a, a + .4));
+      el.style.opacity = q; el.style.transform = `translateY(${(1 - q) * 80}px)`;
+      const f = ioSine(P(t, flip, flip + .6));
+      el.querySelector('.in').style.transform = `rotateY(${f * 180}deg)`;
+    });
+    pop($('b1'), t, 24.2, .4, .5);
+    pop($('b2'), t, 25.6, .4, .5);
+    pop($('b3'), t, 27.2, .4, .5);
+  }
+
+  // ---- S5 ----
+  if (t >= 29 && t < 37.4) {
+    const s = lerp(1.02, 1.12, P(t, 29, 37));
+    $('s5-photo').style.transform = `scale(${s})`;
+    const ox = 540, oy = 900;                    // 對應 transform-origin
+    for (const c of C5) {
+      const fade = 1 - P(t, 33.0, 33.4);
+      const q = oCubic(P(t, c.at, c.at + .4));
+      const x = ox + (c.pt[0] - ox) * s, y = oy + (c.pt[1] - oy) * s;
+      const d = $(c.d), lab = $(c.c), ln = $(c.l);
+      d.style.left = x + 'px'; d.style.top = y + 'px';
+      d.style.opacity = q * fade; d.style.transform = `scale(${oBack(q)})`;
+      lab.style.left = c.lab[0] + 'px'; lab.style.top = c.lab[1] + 'px';
+      lab.style.opacity = q * fade; lab.style.transform = `scale(${lerp(.6, 1, oBack(q))})`;
+      const lx = c.lab[0] + lab.offsetWidth / 2, ly = c.lab[1] + lab.offsetHeight / 2;
+      ln.setAttribute('x1', lx); ln.setAttribute('y1', ly);
+      ln.setAttribute('x2', lerp(lx, x, q)); ln.setAttribute('y2', lerp(ly, y, q));
+      ln.style.opacity = q * fade;
+    }
+    slam($('s5-stamp'), t, 33.1, -3);
+  }
+
+  // ---- S6 ----
+  if (t >= 37 && t < 45.4) {
+    rise($('s6-head'), t, 37.1, .4, 40);
+    pop($('dc1'), t, 37.4, .45, .6);
+    pop($('dc2'), t, 39.2, .45, .6);
+    rise($('s6-cal'), t, 40.6, .5, 80);
+    cells.forEach((c, i) => {
+      const on = (i === 0 && t >= 41.3) || (i === 14 && t >= 41.9);
+      c.classList.toggle('hi', on);
+      const at = i === 0 ? 41.3 : 41.9;
+      c.style.transform = (i === 0 || i === 14) ? `scale(${on ? lerp(1.5, 1, oCubic(P(t, at, at + .35))) : 1})` : '';
+    });
+    slam($('s6-god'), t, 42.6, 4, .35);
+  }
+
+  // ---- S7 ----
+  if (t >= 45 && t < 52.4) {
+    rise($('s7-head'), t, 45.1, .4, 40);
+    [['p3', 45.3], ['p1', 45.8], ['p2', 46.4], ['p4', 47.0]].forEach(([id, at]) => {
+      const el = $(id), q = P(t, at, at + .4);
+      el.style.opacity = clamp(q * 3);
+      el.style.transform = `translateY(${(1 - oBack(q)) * -60}px)`;
+    });
+    const rq = P(t, 45.6, 48.2);
+    route.style.strokeDashoffset = 0;
+    route.setAttribute('stroke-dasharray', `${routeLen * rq} ${routeLen}`);
+    route.style.strokeDasharray = '';
+    // 小貨車沿路線前進（先到永安，再折返往岡山）
+    const tr = $('s7-truck');
+    const len = routeLen * clamp(P(t, 45.6, 48.2));
+    const pt = route.getPointAtLength(len);
+    tr.style.left = pt.x + 'px'; tr.style.top = pt.y + 'px';
+    tr.style.opacity = P(t, 45.6, 45.9);
+    pop($('s7-fee'), t, 47.6, .4, .5);
+    rise($('s7-pick'), t, 48.6, .5, 80);
+  }
+
+  // ---- S8 ----
+  if (t >= 52) {
+    pop($('s8-logo'), t, 52.05, .45, .4);
+    rise($('s8-name'), t, 52.2, .4, 40);
+    rise($('s8-since'), t, 52.4, .4, 30);
+    pop($('s8-qr'), t, 52.5, .5, .6);
+    rise($('s8-contact'), t, 53.4, .5, 50);
+    rise($('s8-fb'), t, 55.8, .4, 50);
+    const word = '英仔果子行';
+    $('s8-type').textContent = word.slice(0, Math.floor(P(t, 56.2, 57.6) * word.length + 1e-6));
+    $('s8-cur').style.opacity = (Math.floor(t * 2.5) % 2 === 0 || t < 57.6) ? 1 : 0;
+  }
+}
+
+// 讓字型先把所有會出現的字載入
+$('warm').innerHTML = ['500', '700', '900'].map(w =>
+  `<span style="font-weight:${w}">${CUES.map(c => c[2].replace(/<[^>]+>/g, '')).join('')}英仔果子行</span>`).join('') +
+  `<span class="serif">${document.getElementById('stage').innerText}</span>`;
+
+window.seek = seek;
+window.VIDEO = { FPS, DURATION };
+
+// 預覽模式：直接用瀏覽器開啟就會自動播放（點畫面重播）
+if (!/render/.test(location.search)) {
+  const fit = () => {
+    const s = Math.min(innerWidth / 1080, innerHeight / 1920);
+    const st = $('stage');
+    st.style.transform = `scale(${s})`;
+    st.style.left = (innerWidth - 1080 * s) / 2 + 'px';
+  };
+  addEventListener('resize', fit); fit();
+  let t0 = null;
+  document.fonts.ready.then(() => {
+    t0 = performance.now();
+    const loop = now => { seek(Math.min(DURATION - .001, (now - t0) / 1000)); requestAnimationFrame(loop); };
+    requestAnimationFrame(loop);
+  });
+  addEventListener('click', () => { t0 = performance.now(); });
+} else {
+  seek(0);
+}
+</script>
+</body>
+</html>
