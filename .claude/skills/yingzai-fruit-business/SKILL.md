@@ -44,7 +44,7 @@ description: 英仔果子行生意專案 Playbook。Use for ANY work on 英仔�
 | 營業時間 | 06:00–12:00，**週一公休**（04:00 進貨）。拜拜日或取貨日剛好是週一時，先問小英仔要不要開店（2026/10/31 確認） |
 | 送貨 | 梓官、岡山、彌陀、永安，運費 50 元，**中午 12:00 前下單當天送** |
 | 付款 | 現金 |
-| LINE 聊天群 | 阿英的聊天群（OpenChat），QR：`ig/assets/line-openchat-qr.jpg`。名稱一律寫「阿英的聊天群」，不用「英仔水果聊天群」「團購 LINE」（2026/11/4 小英仔決定） |
+| LINE 聊天群 | 阿英的聊天群（OpenChat），加入連結：https://line.me/ti/g2/KWjgpeiqmu8n0FYE_F270dWqOYZWZxaDjfczEQ ，QR：`ig/assets/line-openchat-qr.jpg`。（2026/12 群組在 LINE 上實際顯示名稱是「英仔水果」，待小英仔決定要改群名還是改文案）名稱一律寫「阿英的聊天群」，不用「英仔水果聊天群」「團購 LINE」（2026/11/4 小英仔決定） |
 | 人物稱呼 | 文案裡一律稱「**阿英阿嬤**」（2026/11/4 小英仔決定） |
 | LINE 官方帳號 | 一對一下單、收送貨的地址電話 |
 | Threads／IG | @a_yin_fruit |
