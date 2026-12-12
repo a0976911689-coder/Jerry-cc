@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>祖師公來竹仔港</title>
+<meta name="claude:search" content="以竹仔港文興宮清水祖師傳說改編的劇情小遊戲。玩家跟著祖師從泉州渡海、到關仔嶺碧雲寺，再南下竹仔港濟世、築七星崙、建廟、藏神像與回宮，每章有一個小遊戲，另有神明之間的支線故事與傳說筆記。畫面是夜色廟宇風格的插畫，像一部可以玩的廟宇故事繪本。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@700;900&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#16110d;--panel:#241a13;--ink:#f3e6c8;--dim:#c9b48e;--red:#c8321e;--gold:#e6b450;--line:#5a4430}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Noto Serif TC",serif;line-height:1.1;margin:0}
+button{font:inherit;color:inherit;cursor:pointer}
+.btn{min-height:44px;padding:8px 20px;background:var(--red);border:2px solid var(--gold);color:#fff8e6;font-weight:700;border-radius:4px}
+.btn.alt{background:transparent;color:var(--gold)}
+.btn:focus-visible,.node:focus-visible,.place:focus-visible,.cell:focus-visible,.star:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#app{max-width:760px;margin:0 auto;padding:12px 12px 32px}
+.screen{display:none}.screen.on{display:block}
+.stage{position:relative;aspect-ratio:5/3;overflow:hidden;border:2px solid var(--line);background:#000}
+svg.bg{position:absolute;inset:0;width:100%;height:100%}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+.top h2{font-size:22px;color:var(--gold)}
+.tag{font-size:13px;color:var(--dim)}
+/* title */
+#title .stage{aspect-ratio:4/3}
+.tt{padding:18px 4px 6px}
+.tt h1{font-size:clamp(34px,8vw,52px);color:var(--ink)}
+.tt p{margin:6px 0 14px;color:var(--dim);max-width:34em}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+/* map */
+.path{display:grid;gap:10px;margin-top:12px}
+.node{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:12px;align-items:center;text-align:start;background:var(--panel);border:1px solid var(--line);padding:10px 12px;min-height:64px;border-radius:4px}
+.node .n{width:48px;height:48px;display:grid;place-items:center;background:var(--red);color:#fff8e6;font:900 20px "Noto Serif TC",serif;border:2px solid var(--gold);border-radius:50%}
+.node.side .n{background:#2f4a5a}
+.node b{display:block;font:700 18px "Noto Serif TC",serif}
+.node small{color:var(--dim);font-size:13px}
+.node[disabled]{opacity:.4;cursor:not-allowed}
+.node .ok{color:var(--gold);font-size:13px}
+.sec{margin:22px 0 4px;font:700 15px "Noto Serif TC",serif;color:var(--gold)}
+/* dialogue */
+.port{position:absolute;bottom:0;width:30%;max-width:190px;transition:opacity .3s}
+.port svg{width:100%;display:block}.port.l{left:2%}.port.r{right:2%}
+.box{background:var(--panel);border:2px solid var(--gold);border-top:0;padding:12px 16px 14px;min-height:150px;cursor:pointer}
+.who{font:900 18px "Noto Serif TC",serif;color:var(--gold);min-height:24px}
+.say{font-size:17px;margin:4px 0 0;min-height:56px}
+.say.nar{color:var(--dim);font-style:normal}
+.choices{display:grid;gap:8px;margin-top:10px}
+.choices .btn{text-align:start}
+.hint{font-size:13px;color:var(--dim);text-align:end}
+/* games */
+.ghead{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 14px;background:var(--panel);border:2px solid var(--gold);border-top:0}
+.ghead b{color:var(--gold)}
+.gbody{position:absolute;inset:0}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+.pads{display:flex;gap:10px;justify-content:center;padding:10px;background:var(--panel);border:2px solid var(--gold);border-top:0}
+.pads .btn{min-width:96px;font-size:22px;user-select:none;-webkit-user-select:none}
+.overlay{position:absolute;inset:0;display:grid;place-items:center;background:#0009;text-align:center;padding:16px}
+.overlay div{max-width:26em}
+.overlay h3{font-size:26px;color:var(--gold);margin-bottom:6px}
+.grid{position:absolute;inset:4% 8%;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:repeat(4,minmax(0,1fr));gap:4px}
+.cell{border:0;background:none;padding:0;position:relative}
+.cell{min-height:0}.cell svg{width:100%;height:100%;display:block}
+.place{position:absolute;transform:translate(-50%,-50%);background:#16110dd9;border:2px solid var(--gold);padding:6px 12px;min-height:44px;font:700 16px "Noto Serif TC",serif;border-radius:4px}
+.star{position:absolute;transform:translate(-50%,-50%);width:44px;height:44px;border-radius:50%;border:0;background:radial-gradient(#fff6d0 0 18%,#e6b45088 30%,transparent 62%)}
+.star.done{background:radial-gradient(#fff 0 20%,#e6b450 34%,transparent 66%)}
+.star.next{animation:pulse 1.2s infinite}
+.star span{position:absolute;top:40px;left:50%;transform:translateX(-50%);font-size:13px;white-space:nowrap;color:var(--ink);text-shadow:0 1px 2px #000}
+@keyframes pulse{50%{transform:translate(-50%,-50%) scale(1.25)}}
+.spots{position:absolute;inset:0}
+.spot{position:absolute;bottom:14%;transform:translateX(-50%);text-align:center;font-size:13px;width:18%}
+.jb{position:absolute;inset:0;display:flex;justify-content:center;align-items:center;gap:8%}
+.jb svg{width:22%;transition:transform .2s}
+.jb.toss svg{animation:toss .9s ease-out}
+@keyframes toss{0%{transform:translateY(0) rotate(0)}40%{transform:translateY(-60%) rotate(540deg)}100%{transform:translateY(0) rotate(1080deg)}}
+/* codex */
+.note{background:var(--panel);border:1px solid var(--line);padding:14px 16px;margin-top:10px;border-radius:4px}
+.note h3{font-size:18px;color:var(--gold);margin-bottom:6px}
+.note p{margin:4px 0}
+.fine{font-size:13px;color:var(--dim)}
+a{color:var(--gold)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+
+<section id="title" class="screen on">
+  <div class="stage" id="tstage"></div>
+    <div class="tt">
+      <h1>祖師公來竹仔港</h1>
+      <p>從泉州渡海、關仔嶺火山，到高雄永安的海口小港——跟著黑面祖師公，走一趟竹仔港文興宮的傳說。</p>
+      <div class="row">
+        <button class="btn" id="go">開始故事</button>
+        <button class="btn alt" id="toCodex">傳說筆記</button>
+      </div>
+    </div>
+  <p class="fine">依民間傳說與公開沿革改編；對白與支線為遊戲創作，不代表廟方說法。</p>
+</section>
+
+<section id="map" class="screen">
+  <div class="top"><h2>祖師的路</h2><div class="row"><button class="btn alt" id="codexBtn">傳說筆記</button><button class="btn alt" id="home">封面</button></div></div>
+  <div id="nodes"></div>
+</section>
+
+<section id="play" class="screen">
+  <div class="top"><h2 id="ptitle"></h2><button class="btn alt" id="quit">回地圖</button></div>
+  <div class="stage" id="pstage"></div>
+  <div id="pfoot"></div>
+</section>
+
+<section id="codex" class="screen">
+  <div class="top"><h2>傳說筆記</h2><button class="btn alt" id="codexBack">返回</button></div>
+  <div id="notes"></div>
+</section>
+
+</div>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ---------- 背景插畫 ---------- */
+const sky=(a,b)=>`<defs><linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="400" height="240" fill="url(#sk)"/>`;
+const moon=(x,y)=>`<circle cx="${x}" cy="${y}" r="16" fill="#f6e7b8"/><circle cx="${x}" cy="${y}" r="30" fill="#f6e7b8" opacity=".12"/>`;
+const stars=()=>Array.from({length:26},(_,i)=>`<circle cx="${(i*67)%400}" cy="${(i*37)%110}" r="${i%3?0.8:1.4}" fill="#fff" opacity=".7"/>`).join('');
+const roof=(x,y,w,c='#c8321e')=>`<g transform="translate(${x} ${y})"><rect x="${w*.12}" y="18" width="${w*.76}" height="34" fill="#3a2418"/><rect x="${w*.4}" y="28" width="${w*.2}" height="24" fill="#e6b450" opacity=".85"/><path d="M0 20 Q${w*.5} 8 ${w} 20 L${w+6} 8 L${w*.86} 16 Q${w*.5} 2 ${w*.14} 16 L-6 8Z" fill="${c}"/><path d="M${w*.2} 8 Q${w*.5} -4 ${w*.8} 8" stroke="#e6b450" stroke-width="2" fill="none"/></g>`;
+const bamboo=(x,h)=>`<g stroke="#4f7a3a" stroke-width="3">${[0,9,18].map(d=>`<line x1="${x+d}" y1="240" x2="${x+d+3}" y2="${240-h+d}"/>`).join('')}</g><g fill="#6e9a4a">${[0,1,2,3].map(i=>`<ellipse cx="${x+6+i*5}" cy="${240-h+12+i*14}" rx="12" ry="3" transform="rotate(${i%2?25:-25} ${x+6+i*5} ${240-h+12+i*14})"/>`).join('')}</g>`;
+const house=(x,y)=>`<g transform="translate(${x} ${y})"><rect width="38" height="22" fill="#8a5a3c"/><path d="M-4 2 L19 -10 L42 2Z" fill="#5e3a28"/><rect x="15" y="9" width="8" height="13" fill="#2a1a12"/></g>`;
+const wave=(y,c,o=1)=>`<path d="M0 ${y} ${Array.from({length:11},(_,i)=>`Q${i*40+20} ${y-8} ${i*40+40} ${y}`).join(' ')} V240 H0Z" fill="${c}" opacity="${o}"/>`;
+const BG={
+ sea:()=>sky('#0b1530','#22406a')+stars()+moon(320,48)+wave(150,'#183459')+wave(175,'#10284a')+`<g transform="translate(150 108)"><path d="M0 40 L100 40 L86 58 L12 58Z" fill="#5a3422"/><path d="M48 40 V-10 L86 30Z" fill="#c8321e"/><path d="M44 40 V0 L14 34Z" fill="#a8281a"/></g>`+wave(200,'#0b1d38'),
+ mountain:()=>sky('#1a1430','#4a3250')+stars()+moon(70,40)+`<path d="M0 240 L0 150 L90 80 L170 140 L250 60 L400 160 V240Z" fill="#241c2a"/><path d="M0 240 L0 190 L120 140 L260 180 L400 150 V240Z" fill="#2f2a26"/>`+roof(220,96,90)+`<g transform="translate(110 186)"><path d="M0 14 Q4 -6 8 4 Q12 -14 16 6 Q20 -2 22 14Z" fill="#ff8a2a"/><path d="M6 14 Q9 2 12 8 Q14 2 16 14Z" fill="#ffd36a"/><ellipse cx="11" cy="20" rx="26" ry="5" fill="#5d8bb0" opacity=".8"/></g>`,
+ village:()=>sky('#25324a','#d9a066')+`<rect y="170" width="400" height="70" fill="#5c4a34"/><rect y="196" width="400" height="44" fill="#4f7c8f"/><path d="M0 200 H400" stroke="#9cc3d0" stroke-width="1" opacity=".6"/>`+house(40,150)+house(110,156)+house(270,150)+bamboo(180,110)+bamboo(330,96)+bamboo(10,80),
+ sick:()=>sky('#2a2a2e','#55504a')+`<rect y="170" width="400" height="70" fill="#3e352a"/>`+house(40,150)+house(110,156)+house(200,150)+house(290,156)+bamboo(350,100)+`<rect width="400" height="240" fill="#6a7a5a" opacity=".18"/>`,
+ coast:()=>sky('#101a30','#1d3a5a')+stars()+`<path d="M0 240 V170 Q120 150 200 168 T400 160 V240Z" fill="#6b5a3e"/>`+wave(196,'#1c4a72',.95)+bamboo(30,90)+bamboo(360,80),
+ temple:()=>sky('#3a1c14','#a8452a')+`<rect y="190" width="400" height="50" fill="#6a4a30"/>`+roof(110,110,180)+`<rect x="186" y="132" width="28" height="12" fill="#16110d"/><text x="200" y="141" font-size="8" text-anchor="middle" fill="#e6b450" font-family="serif">文興宮</text>`+bamboo(20,110)+bamboo(350,100),
+ night:()=>sky('#05060c','#141a28')+stars()+moon(60,40)+`<rect y="180" width="400" height="60" fill="#14120e"/>`+house(70,160)+house(250,160)+bamboo(160,100)+bamboo(330,110),
+ fest:()=>sky('#4a0e0a','#c8321e')+`<rect y="186" width="400" height="54" fill="#5a3422"/>`+roof(90,100,220,'#e6b450')+Array.from({length:12},(_,i)=>`<circle cx="${20+i*33}" cy="70" r="9" fill="#ff5a3a"/><rect x="${18+i*33}" y="78" width="4" height="8" fill="#e6b450"/>`).join('')+`<path d="M0 66 Q200 90 400 66" stroke="#2a1a12" fill="none"/>`,
+ map:()=>`<rect width="400" height="240" fill="#1f3d5c"/><path d="M220 0 Q250 40 240 90 Q235 140 210 180 Q195 215 200 240 H400 V0Z" fill="#7a6a48"/><path d="M60 30 Q80 20 100 34 Q96 50 70 50Z" fill="#7a6a48"/><text x="74" y="66" font-size="9" fill="#e6d6a8" text-anchor="middle">泉州</text><path d="M110 50 Q170 60 236 80" stroke="#e6b450" stroke-dasharray="4 4" fill="none"/><text x="330" y="40" font-size="10" fill="#2a1a12">關仔嶺</text><path d="M318 46 l8 -14 l8 14z" fill="#3a2a1a"/>`
+};
+const bg=k=>`<svg class="bg" viewBox="0 0 400 240" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${BG[k]()}</svg>`;
+
+/* ---------- 人物立繪 ---------- */
+function P(o){
+ const halo=o.halo?`<circle cx="50" cy="38" r="30" fill="none" stroke="#e6b450" stroke-width="3"/><circle cx="50" cy="38" r="34" fill="#e6b450" opacity=".14"/>`:'';
+ const eye=o.face==='#2a2420'?'#f0d27a':'#2a1a12';
+ return `<svg viewBox="0 0 100 120" aria-hidden="true">${halo}<path d="M14 120 Q16 70 50 64 Q84 70 86 120Z" fill="${o.robe}"/>${o.sash?`<path d="M30 70 L70 120 L60 120 L24 76Z" fill="${o.sash}"/>`:''}<ellipse cx="50" cy="40" rx="18" ry="21" fill="${o.face}"/><circle cx="43" cy="40" r="2" fill="${eye}"/><circle cx="57" cy="40" r="2" fill="${eye}"/><path d="M45 50 Q50 53 55 50" stroke="${eye}" fill="none" stroke-width="1.5"/>${o.hat||''}${o.beard||''}${o.extra||''}</svg>`;
+}
+const C={
+ ying:{n:'釋應祥',s:P({robe:'#8a8478',sash:'#a0522d',face:'#d9a67a',hat:'<path d="M32 30 Q50 14 68 30" fill="#d9a67a"/>',extra:'<g fill="#5a3422">'+[0,1,2,3,4,5].map(i=>`<circle cx="${36+i*5.6}" cy="${74+Math.abs(i-2.5)*3}" r="2.6"/>`).join('')+'</g>'})},
+ zs:{n:'清水祖師',s:P({robe:'#b0402a',sash:'#e6b450',face:'#2a2420',halo:1,hat:'<path d="M30 32 Q50 8 70 32 L66 24 Q50 14 34 24Z" fill="#e6b450"/>',extra:'<g fill="#e6b450">'+[0,1,2,3,4,5].map(i=>`<circle cx="${36+i*5.6}" cy="${74+Math.abs(i-2.5)*3}" r="2.6"/>`).join('')+'</g>'})},
+ gy:{n:'觀音佛祖',s:P({robe:'#efe8da',face:'#f2d8bd',halo:1,hat:'<path d="M28 44 Q30 12 50 12 Q70 12 72 44 L66 30 Q50 20 34 30Z" fill="#fffaf0"/><circle cx="50" cy="28" r="3" fill="#c8321e"/>',extra:'<path d="M74 90 q6 -6 0 -14 h-4 q-6 8 0 14z" fill="#9cc3d0"/><path d="M72 76 q-2 -14 6 -22" stroke="#6e9a4a" stroke-width="2" fill="none"/>'})},
+ td:{n:'土地公',s:P({robe:'#c9962a',sash:'#8a2a1a',face:'#f0c99a',hat:'<path d="M30 24 Q50 4 70 24 L72 30 H28Z" fill="#5a2a1a"/><rect x="26" y="26" width="48" height="4" fill="#e6b450"/>',beard:'<path d="M34 46 Q50 96 66 46 Q58 56 50 54 Q42 56 34 46Z" fill="#fff"/>',extra:'<line x1="84" y1="60" x2="80" y2="120" stroke="#6a4a30" stroke-width="4"/>'})},
+ zl:{n:'註生娘娘',s:P({robe:'#d9728a',sash:'#e6b450',face:'#f4d6c0',halo:1,hat:'<path d="M30 26 L36 8 L44 22 L50 4 L56 22 L64 8 L70 26Z" fill="#e6b450"/><circle cx="50" cy="16" r="3" fill="#c8321e"/>'})},
+ cun:{n:'村民 阿水',s:P({robe:'#3a5a7a',face:'#c98e5e',hat:'<path d="M14 30 L50 6 L86 30Z" fill="#d9b46a"/><path d="M14 30 H86" stroke="#8a6a3a" stroke-width="2"/>'})},
+ chen:{n:'陳士忠',s:P({robe:'#2f4a5a',sash:'#8a6a3a',face:'#e0b088',hat:'<rect x="34" y="12" width="32" height="14" fill="#16110d"/><rect x="26" y="20" width="48" height="4" fill="#16110d"/>',beard:'<path d="M44 54 Q50 70 56 54" fill="#2a1a12"/>'})},
+ nar:{n:'',s:''}
+};
+
+/* ---------- 章節資料 ---------- */
+const CH=[
+{id:'c1',t:'渡海',y:'康熙四十年（1701）',where:'泉州 → 台灣',bg:'sea',game:'boat',
+ pre:[['nar','康熙四十年，泉州開元寺。一位出家人背起一尊觀音佛祖聖像，準備渡過黑水溝。'],['ying','佛祖，弟子釋應祥，願奉您渡海，到台灣為眾生點一盞燈。'],['gy','海上風浪險惡。你只要護好這一顆心，船自然會到岸。'],['nar','帆才升起，浪就來了。']],
+ post:[['nar','船終於靠岸。釋應祥背著佛像一路往山裡走，來到關仔嶺。','mountain'],['ying','石縫裡冒火，泉水裡湧水——水火同源。佛祖，就是這裡吧？'],['gy','在此建寺，名為碧雲。'],['nar','傳說這就是關仔嶺火山碧雲寺的開始，釋應祥是開山祖師。']]},
+{id:'c2',t:'竹林之約',y:'碧雲寺',where:'關仔嶺火山',bg:'mountain',game:'riddle',
+ pre:[['nar','年復一年，釋應祥在火山上誦經、汲泉。傳說他常以清水和果子度日。'],['ying','佛祖，弟子年歲已高，不知往後還能做些什麼。'],['gy','你圓寂之後，將會成神。寺下那一片竹林，就是你該發揮的地方。'],['ying','竹林……？山下竹林何其多，弟子該往何處？'],['gy','等你到了，自然會懂。'],['nar','釋應祥圓寂了。他的神靈向南而行，一路找尋那片「竹林」。']],
+ post:[['nar','海邊一處小港，岸上竹叢沙沙作響。村人叫這裡「竹仔港」。','village'],['zs','寺下竹林……原來是竹仔港。'],['nar','可是村子裡，聽不見笑聲。']]},
+{id:'c3',t:'清水濟世',y:'傳說之一',where:'竹仔港',bg:'sick',game:'plague',
+ pre:[['cun','阿伯也倒了，隔壁的囡仔燒到不退……這款瘟，是要按怎？'],['zs','莫驚。取清水來。'],['nar','祖師以清水濟世，一戶一戶走過去。']],
+ post:[['cun','好了！燒退了！','village'],['cun','這位……是哪一位神明？'],['zs','我從碧雲寺來。'],['nar','傳說竹仔港的人從此尊稱他「清水祖師」。'],['cun','祖師公，你會留下來嗎？'],['zs','這裡有我的竹林。']]},
+{id:'c4',t:'七星崙',y:'傳說之二',where:'竹仔港海口',bg:'coast',game:'stars',
+ pre:[['nar','竹仔港靠海。每逢大水，海水倒灌，魚塭沖毀，田園泡在鹹水裡。'],['cun','祖師公，水又來了！'],['gy','應祥，在海口築起七座小丘，照北斗七星排列，名叫「七星崙」，可以化解災厄。'],['zs','弟子遵命。']],
+ post:[['nar','七座沙丘排成北斗，大水慢慢退去。傳說這就是「七星崙」的由來。'],['nar','另一種說法認為，正是碧雲寺觀音佛祖降示，請祖師鎮守地方，祖師才留在竹仔港。']]},
+{id:'c5',t:'建宮',y:'嘉慶十年（1805）',where:'竹仔港庄',bg:'village',game:'build',
+ pre:[['chen','祖師公保庇咱這麼多年，連一間像樣的廟都沒有，說不過去。'],['cun','咱來寄付！有錢出錢，有力出力。'],['nar','磚、瓦、木料，一擔一擔挑進庄裡。']],
+ post:[['nar','嘉慶十年，陳士忠等人募建祖師廟，屋六間，掛上匾額——「文興宮」。','temple'],['nar','光緒年間的《鳳山縣采訪冊》裡記著：祖師廟，在竹仔港庄，屋六間，額「文興宮」，嘉慶十年陳士忠等募建。'],['zs','有了厝，就有了家。']]},
+{id:'c6',t:'藏神',y:'日本時代',where:'竹仔港',bg:'night',game:'hide',
+ pre:[['nar','日本時代，許多廟宇的神像被收走、燒毀。'],['cun','暗時把祖師公請出去藏好！等時機到了，再請回來。'],['chen','巡查的燈一照過來就停，燈走了才動。']],
+ post:[['nar','村民把神像藏了起來，一藏就是許多年。'],['zs','我在暗處，也看得見大家。']]},
+{id:'c7',t:'回宮',y:'台灣光復後',where:'文興宮',bg:'fest',game:'jiaobei',
+ pre:[['nar','台灣光復後，村民提議重建。民國四十八年，新廟完工；民國六十七年再動土，七十年落成，成為今天的廟貌。'],['cun','祖師公，歡迎回宮！'],['nar','每年農曆正月初六是祖師聖誕。初五到初七，從台南東山、白河一帶下來的香客擠滿廟埕。'],['chen','來，擲筊請示祖師公，看祖師公歡不歡喜。']],
+ post:[['zs','從火山到海口，這條路我走過，你們也走過。'],['zs','竹林還在，人也還在。我就在這裡。'],['nar','——故事完。謝謝你陪祖師公走這一趟。']]}
+];
+const SIDE=[
+{id:'s1',t:'支線　師與佛',after:'c2',bg:'mountain',lines:[['gy','應祥，還記得黑水溝上，你一整夜沒有閤眼？'],['zs','弟子只記得佛祖在懷裡，就不怕了。'],['gy','你護我渡海，如今換你去護一方人。'],['zs','弟子何德，能夠成神？'],['choice','你覺得觀音佛祖會怎麼回答？',[['「因為你一生都在給別人清水。」','gy','你一生都在給別人清水。神，不過是一直給下去的人。'],['「因為你走得夠遠。」','gy','走得遠不難，走了還願意留下，才難。']]],['nar','有人考證，台南東山碧軒寺的黑面佛祖與這段因緣有關，不過至今沒有定論。']]},
+{id:'s2',t:'支線　土地公帶路',after:'c3',bg:'village',lines:[['td','哎呀，祖師公初來乍到，小老兒帶你走一圈！'],['td','這邊是魚塭，那邊是海口。海邊早年長滿了紅樹林。'],['choice','土地公考考你：永安一帶的舊地名，跟紅樹林有關，叫做什麼？',[['烏樹林','td','答對！海岸多紅樹林，所以叫「烏樹林」。竹仔港，就在這塊土地上。'],['紅樹港','td','差一點！是「烏樹林」，因為早年海岸多紅樹林。']]],['zs','有您守著每一塊土，我就放心守著每一個人。'],['td','嘿嘿，今後就是厝邊了！'],['nar','（土地公帶路為遊戲創作。文興宮確實陪祀福德正神。）']]},
+{id:'s3',t:'支線　註生娘娘',after:'c5',bg:'temple',lines:[['nar','新廟落成後，一對年輕夫妻天天來上香。'],['cun','祖師公，阮成親三年，還沒有囡仔……'],['zs','這件事，我得請一位專門的神明幫忙。'],['zl','祖師公客氣了。瘟疫過後，竹仔港也該添丁了。'],['zl','以後我就在這裡，陪你一起顧這庄。'],['nar','（此段為遊戲創作。文興宮陪祀註生娘娘。）']]},
+{id:'s4',t:'支線　黑面之謎',after:'c6',bg:'night',lines:[['td','祖師公，小老兒一直想問……您的面，為什麼是黑的？'],['zs','各地都有人講一個故事。'],['zs','說是祖師在山中修行，妖怪用煙燻了七天七夜，想把祖師趕走。'],['zs','煙散了，祖師還坐在原地，只是面被燻黑了。'],['td','原來黑面，是不肯走的證據！'],['nar','（這是清水祖師普遍流傳的說法，並非文興宮專有的記載。）']]}
+];
+const NOTES=[
+['文興宮是什麼廟？','位於高雄市永安區維新里，舊稱竹仔港，主祀清水祖師，也就是「黑面祖師公」，信眾俗稱「老祖」。陪祀福德正神、註生娘娘、三寶佛；後殿供奉西方三聖、文殊菩薩、普賢菩薩。'],
+['何時建廟？','多數資料記為清嘉慶十年（1805）；另有嘉慶八年（1803）與1792年的說法。光緒年間《鳳山縣采訪冊》記載：祖師廟在竹仔港庄，屋六間，額「文興宮」，嘉慶十年陳士忠等募建，是較可靠的文獻依據。'],
+['祖師從哪裡來？','傳說康熙四十年（1701），釋應祥從泉州開元寺奉觀音佛祖渡海來台，在關仔嶺火山開創碧雲寺。圓寂前，佛祖告訴他圓寂後將成神，寺下竹林是他發揮之處。'],
+['為什麼留在竹仔港？','說法有二：一說當時竹仔港瘟疫（亦有旱災之說），祖師神靈留下濟世；一說地方多水患，碧雲寺觀音佛祖降示請祖師鎮守，並指示建造「七星崙」化解災厄。兩者皆為口傳。'],
+['日治與重建','日本時代村民為免神像被毀而將神像藏匿；光復後提議重建，民國四十八年完工。另有記載民國六十七年動土、七十年落成，可能是不同階段的工程。'],
+['聖誕與香客','農曆正月初六為清水祖師聖誕，初五至初七信眾前來祝壽，多數來自台南東山、白河及嘉義交界一帶。'],
+['黑面與碧軒寺','「被妖煙燻黑」是清水祖師普遍流傳的說法。東山碧軒寺黑面佛祖與竹仔港祖師的關係，目前只是個人考證，尚無定論。'],
+['這個遊戲','主線依上述傳說改編；對白、小遊戲情節，以及「土地公帶路」「註生娘娘」兩條支線為遊戲創作，不代表廟方說法。']
+];
+
+/* ---------- 進度 ---------- */
+let done={};
+try{done=JSON.parse(localStorage.getItem('wenxing-done')||'{}')}catch(e){}
+const save=()=>{try{localStorage.setItem('wenxing-done',JSON.stringify(done))}catch(e){}};
+
+/* ---------- 畫面切換 ---------- */
+let stopGame=null;
+function show(id){if(stopGame){stopGame();stopGame=null}document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id===id));window.scrollTo(0,0)}
+
+function renderMap(){
+ const unlocked=i=>i===0||done[CH[i-1].id];
+ let h='<div class="sec">主線</div><div class="path">';
+ CH.forEach((c,i)=>{h+=`<button class="node" data-c="${i}" ${unlocked(i)?'':'disabled'}><span class="n">${'一二三四五六七'[i]}</span><span><b>${c.t}</b><small>${c.y}・${c.where}</small></span><span class="ok">${done[c.id]?'已完成':unlocked(i)?'':'未開啟'}</span></button>`});
+ h+='</div><div class="sec">支線　神與神之間</div><div class="path">';
+ SIDE.forEach((s,i)=>{const ok=done[s.after];h+=`<button class="node side" data-s="${i}" ${ok?'':'disabled'}><span class="n">支</span><span><b>${s.t.replace('支線　','')}</b><small>${ok?'已開啟':'完成「'+CH.find(c=>c.id===s.after).t+'」後開啟'}</small></span><span class="ok">${done[s.id]?'已讀':''}</span></button>`});
+ $('#nodes').innerHTML=h+'</div>';
+}
+$('#nodes').addEventListener('click',e=>{const b=e.target.closest('.node');if(!b||b.disabled)return;if(b.dataset.c)playChapter(+b.dataset.c);else playSide(+b.dataset.s)});
+
+/* ---------- 對話引擎 ---------- */
+function dialogue(lines,bgKey,cb){
+ const st=$('#pstage'),ft=$('#pfoot');
+ let i=0,curBg=bgKey,timer=null,full='',typing=false;
+ st.innerHTML=bg(curBg)+'<div class="port l"></div><div class="port r"></div>';
+ ft.innerHTML='<div class="box" tabindex="0" role="button" aria-label="下一句"><div class="who"></div><p class="say"></p><div class="choices"></div><div class="hint">點一下繼續</div></div>';
+ const box=ft.querySelector('.box'),who=box.querySelector('.who'),say=box.querySelector('.say'),cho=box.querySelector('.choices'),hint=box.querySelector('.hint');
+ const L=st.querySelector('.port.l'),R=st.querySelector('.port.r');
+ const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
+ function type(t){full=t;say.textContent='';if(reduce){say.textContent=t;return}typing=true;let k=0;clearInterval(timer);timer=setInterval(()=>{say.textContent=t.slice(0,++k);if(k>=t.length){clearInterval(timer);typing=false}},28)}
+ function step(){
+  if(i>=lines.length){clearInterval(timer);cb();return}
+  const ln=lines[i++];
+  cho.innerHTML='';hint.hidden=false;
+  if(ln[0]!=='choice'&&ln[2]&&ln[2]!==curBg){curBg=ln[2];st.querySelector('svg.bg').outerHTML=bg(curBg)}
+  if(ln[0]==='choice'){
+   who.textContent='';say.className='say nar';type(ln[1]);hint.hidden=true;
+   cho.innerHTML=ln[2].map((o,k)=>`<button class="btn alt" data-k="${k}">${esc(o[0])}</button>`).join('');
+   cho.onclick=e=>{const b=e.target.closest('button');if(!b)return;e.stopPropagation();const o=ln[2][+b.dataset.k];lines.splice(i,0,[o[1],o[2]]);step()};
+   return;
+  }
+  const c=C[ln[0]];
+  who.textContent=c.n;say.className='say'+(ln[0]==='nar'?' nar':'');
+  if(c.s){const left=['ying','zs','td'].includes(ln[0]);(left?L:R).innerHTML=c.s;(left?L:R).style.opacity=1;(left?R:L).style.opacity=.35}
+  type(ln[1]);
+ }
+ const adv=()=>{if(cho.children.length&&!typing)return;if(typing){clearInterval(timer);say.textContent=full;typing=false;return}step()};
+ box.addEventListener('click',adv);
+ box.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();adv()}});
+ step();box.focus({preventScroll:true});
+}
+
+function playChapter(i){
+ const c=CH[i];show('play');$('#ptitle').textContent=`第${'一二三四五六七'[i]}章　${c.t}`;
+ dialogue(c.pre.slice(),c.bg,()=>runGame(c.game,()=>{done[c.id]=1;save();dialogue(c.post.slice(),c.bg,()=>{show('map');renderMap()})}));
+}
+function playSide(i){
+ const s=SIDE[i];show('play');$('#ptitle').textContent=s.t;
+ dialogue(JSON.parse(JSON.stringify(s.lines)),s.bg,()=>{done[s.id]=1;save();show('map');renderMap()});
+}
+
+/* ---------- 小遊戲共用 ---------- */
+function frame(title,goal,bgKey){
+ const st=$('#pstage'),ft=$('#pfoot');
+ st.innerHTML=(bgKey?bg(bgKey):'')+'<div class="gbody"></div>';
+ ft.innerHTML=`<div class="ghead"><span><b>${title}</b>　${goal}</span><span id="hud"></span></div>`;
+ return {body:st.querySelector('.gbody'),hud:t=>{$('#hud').textContent=t},ft};
+}
+function overlay(el,title,text,btn,fn,skip){
+ const o=document.createElement('div');o.className='overlay';
+ o.innerHTML=`<div><h3>${title}</h3><p>${text}</p><div class="row" style="justify-content:center"><button class="btn">${btn}</button>${skip?'<button class="btn alt">略過此關</button>':''}</div></div>`;
+ el.appendChild(o);const bs=o.querySelectorAll('button');bs[0].onclick=()=>{o.remove();fn()};if(skip)bs[1].onclick=()=>{o.remove();skip()};bs[0].focus();
+}
+function loop(fn){let id,last=performance.now(),run=true;const t=n=>{if(!run)return;const dt=Math.min(.05,(n-last)/1000);last=n;fn(dt);id=requestAnimationFrame(t)};id=requestAnimationFrame(t);return()=>{run=false;cancelAnimationFrame(id)}}
+function mkCanvas(body,W,H){const cv=document.createElement('canvas');body.appendChild(cv);const fit=()=>{const r=cv.getBoundingClientRect(),d=devicePixelRatio||1;cv.width=r.width*d;cv.height=r.height*d};fit();const ctx=cv.getContext('2d');return{cv,ctx,begin(){if(cv.width!==Math.round(cv.getBoundingClientRect().width*(devicePixelRatio||1)))fit();const s=cv.width/W;ctx.setTransform(s,0,0,cv.height/H,0,0)}}}
+function steer(cv,W,state,ft){
+ const pads=document.createElement('div');pads.className='pads';pads.innerHTML='<button class="btn" aria-label="向左">◀</button><button class="btn" aria-label="向右">▶</button>';ft.appendChild(pads);
+ const [lb,rb]=pads.querySelectorAll('button');
+ const hold=(b,d)=>{b.onpointerdown=e=>{e.preventDefault();state.dir=d;state.tx=null};b.onpointerup=b.onpointerleave=b.onpointercancel=()=>{if(state.dir===d)state.dir=0}};
+ hold(lb,-1);hold(rb,1);
+ cv.onpointerdown=cv.onpointermove=e=>{if(e.type==='pointermove'&&!e.buttons&&e.pointerType!=='mouse')return;const r=cv.getBoundingClientRect();state.tx=(e.clientX-r.left)/r.width*W};
+ const kd=e=>{if(e.key==='ArrowLeft'){state.dir=-1;state.tx=null}if(e.key==='ArrowRight'){state.dir=1;state.tx=null}};
+ const ku=e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight')state.dir=0};
+ addEventListener('keydown',kd);addEventListener('keyup',ku);
+ return()=>{removeEventListener('keydown',kd);removeEventListener('keyup',ku)};
+}
+
+const GAMES={
+/* 1 護佛渡海 */
+boat(done){
+ const f=frame('護佛渡海','左右閃開大浪，撐過 25 秒'),W=400,H=240;
+ const {cv,ctx,begin}=mkCanvas(f.body,W,H);
+ let s,stop,unsteer;
+ const reset=()=>{s={x:200,dir:0,tx:null,t:25,hp:3,inv:0,obs:[],spawn:0,ph:0}};
+ function start(){reset();unsteer=steer(cv,W,s,f.ft);stop=loop(dt=>{
+  s.ph+=dt;s.t-=dt;s.inv-=dt;s.spawn-=dt;
+  if(s.tx!=null)s.x+=Math.max(-260*dt,Math.min(260*dt,s.tx-s.x));else s.x+=s.dir*240*dt;
+  s.x=Math.max(30,Math.min(W-30,s.x));
+  if(s.spawn<=0){s.spawn=.45+Math.random()*.35*(s.t/25);s.obs.push({x:20+Math.random()*(W-40),y:-20,r:14+Math.random()*10,v:90+Math.random()*60+(25-s.t)*3})}
+  s.obs.forEach(o=>o.y+=o.v*dt);s.obs=s.obs.filter(o=>o.y<H+30);
+  if(s.inv<=0)for(const o of s.obs){if(Math.hypot(o.x-s.x,o.y-200)<o.r+16){s.hp--;s.inv=1.2;o.y=H+40;break}}
+  begin();const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#0b1530');g.addColorStop(1,'#1d3a62');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  ctx.strokeStyle='#4a78a8';ctx.lineWidth=1.5;for(let r=0;r<7;r++){const y=(r*40+s.ph*60)%H;ctx.beginPath();for(let x=0;x<=W;x+=20)ctx.lineTo(x,y+Math.sin(x/30+s.ph*2+r)*4);ctx.stroke()}
+  for(const o of s.obs){ctx.fillStyle='#08142a';ctx.beginPath();ctx.arc(o.x,o.y,o.r,0,7);ctx.fill();ctx.strokeStyle='#e8f2ff';ctx.lineWidth=3;ctx.beginPath();ctx.arc(o.x,o.y,o.r,3.6,5.8);ctx.stroke()}
+  if(s.inv<=0||Math.floor(s.inv*10)%2){ctx.save();ctx.translate(s.x,200+Math.sin(s.ph*4)*2);ctx.fillStyle='#5a3422';ctx.beginPath();ctx.moveTo(-26,0);ctx.lineTo(26,0);ctx.lineTo(18,12);ctx.lineTo(-18,12);ctx.fill();ctx.fillStyle='#c8321e';ctx.beginPath();ctx.moveTo(2,0);ctx.lineTo(2,-34);ctx.lineTo(22,-4);ctx.fill();ctx.fillStyle='#efe8da';ctx.beginPath();ctx.arc(-10,-6,6,0,7);ctx.fill();ctx.fillStyle='#e6b450';ctx.beginPath();ctx.arc(-10,-6,9,0,7);ctx.globalAlpha=.3;ctx.fill();ctx.restore()}
+  f.hud(`剩 ${Math.max(0,Math.ceil(s.t))} 秒　${'❤'.repeat(Math.max(0,s.hp))}`);
+  if(s.hp<=0){end();overlay(f.body,'船被浪打歪了','佛像還在懷裡。穩住，再來一次。','再渡一次',start,done)}
+  else if(s.t<=0){end();overlay(f.body,'平安渡海','遠方看見台灣的山影了。','上岸',done)}
+ })}
+ const end=()=>{stop();unsteer();f.ft.querySelector('.pads')?.remove()};
+ overlay(f.body,'護佛渡海','拖曳畫面、按 ◀ ▶ 或方向鍵，讓船閃開大浪。被打中三次要重來。','開船',start);
+ stopGame=()=>{stop&&stop();unsteer&&unsteer()};
+},
+/* 2 尋找竹林 */
+riddle(done){
+ const f=frame('尋找竹林','佛祖說「寺下竹林」，祖師該往哪裡去？','map');
+ const P=[['府城',42,70,'城裡廟宇已經很多……祖師的腳步沒有停下。'],['鹿耳門',22,54,'這裡是大軍登岸的海口，聽不見竹葉聲。'],['打狗港',86,66,'港闊船多，卻沒有那片竹林。'],['竹仔港',64,52,'']];
+ f.body.innerHTML=`<svg class="bg" viewBox="0 0 400 240" preserveAspectRatio="none" aria-hidden="true">${BG.map()}</svg>`+P.map((p,k)=>`<button class="place" style="left:${p[2]}%;top:${p[1]}%" data-k="${k}">${p[0]}</button>`).join('');
+ f.body.onclick=e=>{const b=e.target.closest('.place');if(!b)return;const p=P[+b.dataset.k];if(!p[3]){overlay(f.body,'竹仔港','海口的竹叢，正在風裡沙沙作響。','就是這裡',done)}else{f.hud(p[0]+'：'+p[3])}};
+},
+/* 3 清水濟世 */
+plague(done){
+ const f=frame('清水濟世','點生病的人家送清水，治好 20 戶；同時病倒 8 戶就失敗',null);
+ const st=$('#pstage');st.insertAdjacentHTML('afterbegin',bg('sick'));
+ const g=document.createElement('div');g.className='grid';f.body.appendChild(g);
+ const N=20,cellSvg=s=>`<svg viewBox="0 0 40 30" aria-hidden="true"><rect x="4" y="12" width="32" height="18" fill="${s===2?'#6a8a5a':'#8a5a3c'}"/><path d="M0 14 L20 2 L40 14Z" fill="#5e3a28"/>${s===1?'<circle cx="20" cy="20" r="6" fill="#7a9a4a"/><path d="M14 8 q3 -6 6 0 q3 -6 6 0" stroke="#b8d06a" fill="none" stroke-width="2"/>':s===2?'<path d="M20 15 q-5 7 0 10 q5 -3 0 -10z" fill="#9cdcf0"/>':'<rect x="16" y="18" width="8" height="12" fill="#2a1a12"/>'}</svg>`;
+ let cells,healed,stop,tick;
+ function start(){cells=Array(N).fill(0);healed=0;tick=0;g.innerHTML=cells.map((c,k)=>`<button class="cell" data-k="${k}" aria-label="人家${k+1}">${cellSvg(0)}</button>`).join('');
+  stop=loop(dt=>{tick-=dt;if(tick<=0){tick=Math.max(.55,1.25-healed*.03);const free=cells.map((c,k)=>c!==1?k:-1).filter(k=>k>=0);const k=free[Math.floor(Math.random()*free.length)];cells[k]=1;g.children[k].innerHTML=cellSvg(1);g.children[k].setAttribute('aria-label','人家'+(k+1)+'，生病');}
+   const sick=cells.filter(c=>c===1).length;f.hud(`治好 ${healed}/20　病倒 ${sick}/8`);
+   if(sick>=8){stop();overlay(f.body,'瘟疫太快了','別急，一戶一戶來。','再試一次',start,done)}
+   if(healed>=20){stop();overlay(f.body,'庄裡退燒了','竹仔港又有了笑聲。','繼續',done)}
+  })}
+ g.onclick=e=>{const b=e.target.closest('.cell');if(!b||!stop)return;const k=+b.dataset.k;if(cells[k]===1){cells[k]=2;healed++;b.innerHTML=cellSvg(2);b.setAttribute('aria-label','人家'+(k+1)+'，已治好')}};
+ overlay(f.body,'清水濟世','冒綠氣的是生病的人家，點一下送去清水。','出發',start);
+ stopGame=()=>stop&&stop();
+},
+/* 4 七星崙 */
+stars(done){
+ const f=frame('築七星崙','照北斗七星的順序，依序點亮七座沙丘','coast');
+ const S=[['天樞',72,30],['天璇',74,52],['天璣',58,58],['天權',54,40],['玉衡',40,36],['開陽',27,30],['搖光',12,40]];
+ let n=0;
+ const draw=()=>{f.body.innerHTML=`<svg class="bg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline points="${S.slice(0,n).map(s=>s[1]+','+s[2]).join(' ')}" fill="none" stroke="#e6b450" stroke-width=".8"/>${S.slice(0,n).map(s=>`<ellipse cx="${s[1]}" cy="76" rx="5" ry="2.6" fill="#b89a5a"/>`).join('')}</svg>`+S.map((s,k)=>`<button class="star${k<n?' done':''}${k===n?' next':''}" style="left:${s[1]}%;top:${s[2]}%" data-k="${k}" aria-label="${s[0]}"><span>${k<n||k===n?s[0]:''}</span></button>`).join('');f.hud(`${n}/7`)};
+ draw();
+ f.body.onclick=e=>{const b=e.target.closest('.star');if(!b)return;if(+b.dataset.k===n){n++;draw();if(n===7)overlay(f.body,'北斗成形','七座沙丘守住了海口。','繼續',done)}else f.hud(`要先點「${S[n][0]}」`)};
+},
+/* 5 集材建宮 */
+build(done){
+ const f=frame('集材建宮','用竹籠接住磚、瓦、木料，集滿 24 件；別接到海浪',null),W=400,H=240;
+ const {cv,ctx,begin}=mkCanvas(f.body,W,H);
+ const K=[['磚','#b5452a',1],['瓦','#6a6a6a',1],['木','#8a5a2a',1],['香油','#e6b450',2],['浪','#2a6a9a',-3]];
+ let s,stop,unsteer;
+ function start(){s={x:200,dir:0,tx:null,n:0,items:[],sp:0,t:45};unsteer=steer(cv,W,s,f.ft);stop=loop(dt=>{
+  s.sp-=dt;s.t-=dt;if(s.tx!=null)s.x+=Math.max(-300*dt,Math.min(300*dt,s.tx-s.x));else s.x+=s.dir*280*dt;s.x=Math.max(30,Math.min(W-30,s.x));
+  if(s.sp<=0){s.sp=.6;const r=Math.random();s.items.push({k:r<.18?4:r<.28?3:Math.floor(Math.random()*3),x:20+Math.random()*(W-40),y:-10,v:80+Math.random()*50})}
+  for(const it of s.items){it.y+=it.v*dt;if(it.y>196&&it.y<216&&Math.abs(it.x-s.x)<32){s.n=Math.max(0,s.n+K[it.k][2]);it.y=H+50}}
+  s.items=s.items.filter(it=>it.y<H+20);
+  begin();ctx.fillStyle='#d9a066';ctx.fillRect(0,0,W,H);ctx.fillStyle='#5c4a34';ctx.fillRect(0,214,W,26);
+  ctx.textAlign='center';ctx.font='bold 13px "Noto Sans TC",sans-serif';
+  for(const it of s.items){const k=K[it.k];ctx.fillStyle=k[1];ctx.fillRect(it.x-14,it.y-9,28,18);ctx.fillStyle='#fff';ctx.fillText(k[0],it.x,it.y+5)}
+  ctx.fillStyle='#8a6a3a';ctx.fillRect(s.x-32,200,64,16);ctx.strokeStyle='#5a4428';for(let i=-28;i<32;i+=8){ctx.beginPath();ctx.moveTo(s.x+i,200);ctx.lineTo(s.x+i,216);ctx.stroke()}
+  f.hud(`${Math.min(24,s.n)}/24　剩 ${Math.max(0,Math.ceil(s.t))} 秒`);
+  if(s.n>=24){end();overlay(f.body,'材料齊了','庄民一起動工，廟就要起來了。','上樑',done)}
+  else if(s.t<=0){end();overlay(f.body,'天暗了','明天再挑一擔。','再來',start,done)}
+ })}
+ const end=()=>{stop();unsteer();f.ft.querySelector('.pads')?.remove()};
+ overlay(f.body,'集材建宮','磚、瓦、木各算 1 件，香油錢算 2 件，接到海浪扣 3 件。45 秒內集滿 24 件。','開工',start);
+ stopGame=()=>{stop&&stop();unsteer&&unsteer()};
+},
+/* 6 暗夜藏神 */
+hide(done){
+ const f=frame('暗夜藏神','巡查燈照不到下一站時，才按「移動」','night');
+ const SP=['廟埕','竹叢','魚塭邊','灶腳','草寮'],X=[10,30,50,70,90];
+ let pos=0,beam=0,dir=1,stop;
+ const body=f.body;
+ body.innerHTML=`<svg class="bg" viewBox="0 0 100 60" preserveAspectRatio="none" aria-hidden="true"><defs><radialGradient id="bm"><stop offset="0" stop-color="#ffe9a0" stop-opacity=".75"/><stop offset="1" stop-color="#ffe9a0" stop-opacity="0"/></radialGradient></defs><ellipse id="beam" cx="50" cy="44" rx="11" ry="9" fill="url(#bm)"/></svg><div class="spots">${SP.map((s,k)=>`<div class="spot" style="left:${X[k]}%"><div id="sp${k}" style="height:44px"></div>${s}</div>`).join('')}</div>`;
+ const mv=document.createElement('div');mv.className='pads';mv.innerHTML='<button class="btn">移動</button>';f.ft.appendChild(mv);
+ const statue=`<svg viewBox="0 0 30 40" width="30" height="40" aria-label="祖師神像"><rect x="3" y="18" width="24" height="22" fill="#b0402a"/><circle cx="15" cy="12" r="9" fill="#2a2420"/><path d="M6 8 Q15 -2 24 8" fill="#e6b450"/></svg>`;
+ const place=()=>SP.forEach((s,k)=>{$('#sp'+k).innerHTML=k===pos?statue:''});
+ const beamX=()=>beam;
+ const tryMove=()=>{if(pos>=4)return;const nx=X[pos+1];if(Math.abs(beamX()-nx)<13){pos=0;place();f.hud('被燈照到了！回到廟埕重來');return}pos++;place();f.hud(`${pos}/4 站`);if(pos===4){stop();overlay(body,'藏好了','神像平安藏在草寮裡。','繼續',done)}};
+ mv.querySelector('button').onclick=tryMove;
+ place();f.hud('0/4 站');
+ const ell=body.querySelector('#beam');
+ stop=loop(dt=>{beam+=dir*dt*28;if(beam>96){beam=96;dir=-1}if(beam<4){beam=4;dir=1};ell.setAttribute('cx',beam)});
+ stopGame=()=>stop&&stop();
+},
+/* 7 擲筊 */
+jiaobei(done){
+ const f=frame('擲筊','擲出三個聖筊（一平一凸），請祖師公回宮','fest');
+ const half=flat=>`<svg viewBox="0 0 60 100" aria-hidden="true"><path d="M30 2 Q58 30 50 80 Q30 100 10 80 Q2 30 30 2Z" fill="${flat?'#e8b8a0':'#b0281a'}" stroke="#5a1a10" stroke-width="3"/>${flat?'<path d="M30 14 V86" stroke="#c88a70" stroke-width="2"/>':'<ellipse cx="24" cy="40" rx="6" ry="16" fill="#e05a40" opacity=".6"/>'}</svg>`;
+ let n=0,busy=false;
+ f.body.innerHTML=`<div class="jb">${half(1)}${half(0)}</div>`;
+ const jb=f.body.querySelector('.jb');
+ const pad=document.createElement('div');pad.className='pads';pad.innerHTML='<button class="btn">擲筊</button>';f.ft.appendChild(pad);
+ f.hud('聖筊 0/3');
+ pad.querySelector('button').onclick=()=>{if(busy)return;busy=true;jb.classList.remove('toss');void jb.offsetWidth;jb.classList.add('toss');
+  setTimeout(()=>{const a=Math.random()<.5,b=Math.random()<.5;jb.innerHTML=half(a)+half(b);busy=false;
+   if(a!==b){n++;f.hud(`聖筊！ ${n}/3`);if(n>=3){pad.remove();overlay(f.body,'三個聖筊','祖師公歡喜回宮！','恭迎回宮',done)}}
+   else f.hud(a?`笑筊——祖師公笑笑，再擲一次（${n}/3）`:`陰筊——再誠心擲一次（${n}/3）`)},matchMedia('(prefers-reduced-motion:reduce)').matches?50:900)};
+}
+};
+function runGame(k,cb){GAMES[k](()=>{if(stopGame){stopGame();stopGame=null}cb()})}
+
+/* ---------- 封面 ---------- */
+$('#tstage').insertAdjacentHTML('afterbegin',`<svg class="bg" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="tg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d0a14"/><stop offset=".7" stop-color="#3a1810"/><stop offset="1" stop-color="#16110d"/></linearGradient></defs><rect width="400" height="300" fill="url(#tg)"/>${stars()}${moon(330,50)}<g transform="translate(40 60) scale(3.2)" opacity=".95">${roof(0,0,100)}</g><g transform="translate(150 56) scale(1)">${C.zs.s.replace('<svg viewBox="0 0 100 120" aria-hidden="true">','<svg width="100" height="120" viewBox="0 0 100 120">')}</g>${bamboo(0,170).replace(/240/g,'300')}${bamboo(360,150).replace(/240/g,'300')}<g fill="none" stroke="#e6d6b8" stroke-width="1.5" opacity=".35"><path d="M120 300 q-10 -40 6 -70 q14 -26 -4 -60"><animate attributeName="d" dur="6s" repeatCount="indefinite" values="M120 300 q-10 -40 6 -70 q14 -26 -4 -60;M120 300 q10 -40 -6 -70 q-14 -26 4 -60;M120 300 q-10 -40 6 -70 q14 -26 -4 -60"/></path><path d="M280 300 q10 -40 -6 -70 q-14 -26 4 -60"><animate attributeName="d" dur="7s" repeatCount="indefinite" values="M280 300 q10 -40 -6 -70 q-14 -26 4 -60;M280 300 q-10 -40 6 -70 q14 -26 -4 -60;M280 300 q10 -40 -6 -70 q-14 -26 4 -60"/></path></g></svg>`);
+
+$('#notes').innerHTML=NOTES.map(n=>`<div class="note"><h3>${n[0]}</h3><p>${n[1]}</p></div>`).join('')+`<p class="fine" style="margin-top:14px">資料來源：<a href="https://crgis.rchss.sinica.edu.tw/temples/KaohsiungCity/yungan/1216006-WXG">文化資源地理資訊系統</a>、<a href="https://khh.travel/zh-tw/attractions/detail/328/">高雄旅遊網</a>、<a href="https://tw.news.yahoo.com/%E5%9C%93%E5%AF%82%E5%B0%B1%E6%88%90%E7%A5%9E-%E7%AB%B9%E4%BB%94%E6%B8%AF%E6%96%87%E8%88%88%E5%AE%AE%E7%A5%96%E5%B8%AB%E5%85%AC%E5%82%B3%E5%A5%87-000502069.html">〈圓寂就成神！竹仔港文興宮祖師公傳奇〉</a>、<a href="https://tprn.news/2022/12/13/38420/">臺灣公論報</a>、<a href="https://e64632.blogspot.com/2020/04/blog-post_2.html">世界珍奇廟</a>。</p>`;
+
+let codexFrom='title';
+$('#go').onclick=()=>{renderMap();show('map')};
+$('#toCodex').onclick=()=>{codexFrom='title';show('codex')};
+$('#codexBtn').onclick=()=>{codexFrom='map';show('codex')};
+$('#codexBack').onclick=()=>show(codexFrom);
+$('#home').onclick=()=>show('title');
+$('#quit').onclick=()=>{show('map');renderMap()};
+}
+</script>
+</body>
+</html>
