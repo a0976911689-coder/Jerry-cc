@@ -6,67 +6,69 @@
 <title>祖師公來竹仔港</title>
 <meta name="claude:search" content="以竹仔港文興宮清水祖師傳說改編的劇情小遊戲。玩家跟著祖師從泉州渡海、到關仔嶺碧雲寺，再南下竹仔港濟世、築七星崙、建廟、藏神像與回宮，每章有一個小遊戲，另有神明之間的支線故事與傳說筆記。畫面是夜色廟宇風格的插畫，像一部可以玩的廟宇故事繪本。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@700;900&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@400;700&family=Noto+Serif+TC:wght@400;700&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:dark;--bg:#16110d;--panel:#241a13;--ink:#f3e6c8;--dim:#c9b48e;--red:#c8321e;--gold:#e6b450;--line:#5a4430}
+:root{color-scheme:dark;--bg:#1e0d0a;--paper:#f2e5c4;--ink:#2a1a12;--txt:#f3e6c8;--dim:#cdb68a;--red:#a8231a;--gold:#d9a441;--jade:#2f6b5a;--line:#7a5212}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
-h1,h2,h3{font-family:"Noto Serif TC",serif;line-height:1.1;margin:0}
+body{margin:0;background:var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='80'%3E%3Cg fill='none' stroke='%23d9a441' stroke-opacity='.09' stroke-width='1.5'%3E%3Cpath d='M10 40 q0-12 12-12 q12 0 12 12 q0 7-7 7 q-6 0-6-6'/%3E%3Cpath d='M70 70 q0-10 10-10 q10 0 10 10 q0 6-6 6 q-5 0-5-5'/%3E%3Cpath d='M0 47 h46 M60 76 h50'/%3E%3C/g%3E%3C/svg%3E");color:var(--txt);font:16px/1.6 "Noto Serif TC",serif;overflow-x:clip}
+h1,h2,h3,.who,.say,.node b,.btn,.place,.sec{font-family:"LXGW WenKai TC","Noto Serif TC",serif}
+h1,h2,h3{line-height:1.1;margin:0}
 button{font:inherit;color:inherit;cursor:pointer}
-.btn{min-height:44px;padding:8px 20px;background:var(--red);border:2px solid var(--gold);color:#fff8e6;font-weight:700;border-radius:4px}
-.btn.alt{background:transparent;color:var(--gold)}
-.btn:focus-visible,.node:focus-visible,.place:focus-visible,.cell:focus-visible,.star:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.btn{min-height:44px;padding:8px 20px;background:var(--red);border:2px solid var(--gold);box-shadow:inset 0 0 0 2px var(--red),inset 0 0 0 3px #f2c86a99;color:#fff4d6;font-weight:700;letter-spacing:.08em;border-radius:2px}
+.btn.alt{background:var(--paper);color:var(--red);box-shadow:inset 0 0 0 2px var(--paper),inset 0 0 0 3px #a8231a55}
+.btn:focus-visible,.node:focus-visible,.place:focus-visible,.cell:focus-visible,.star:focus-visible,.box:focus-visible{outline:3px solid #fff;outline-offset:2px}
 #app{max-width:760px;margin:0 auto;padding:12px 12px 32px}
 .screen{display:none}.screen.on{display:block}
-.stage{position:relative;aspect-ratio:5/3;overflow:hidden;border:2px solid var(--line);background:#000}
+.stage{position:relative;aspect-ratio:5/3;overflow:hidden;border:3px solid var(--gold);box-shadow:0 0 0 3px var(--red);background:#000;margin:3px}
+.stage::after{content:"";position:absolute;inset:5px;border:1px solid #f2c86a88;pointer-events:none;z-index:5}
 svg.bg{position:absolute;inset:0;width:100%;height:100%}
 .top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap}
-.top h2{font-size:22px;color:var(--gold)}
+.top h2{font-size:24px;color:var(--gold)}
 .tag{font-size:13px;color:var(--dim)}
-/* title */
 #title .stage{aspect-ratio:4/3}
 .tt{padding:18px 4px 6px}
-.tt h1{font-size:clamp(34px,8vw,52px);color:var(--ink)}
+.tt h1{font-size:clamp(36px,9vw,52px);color:var(--gold);text-shadow:0 2px 0 #5a120c}
 .tt p{margin:6px 0 14px;color:var(--dim);max-width:34em}
 .row{display:flex;gap:10px;flex-wrap:wrap}
-/* map */
 .path{display:grid;gap:10px;margin-top:12px}
-.node{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:12px;align-items:center;text-align:start;background:var(--panel);border:1px solid var(--line);padding:10px 12px;min-height:64px;border-radius:4px}
-.node .n{width:48px;height:48px;display:grid;place-items:center;background:var(--red);color:#fff8e6;font:900 20px "Noto Serif TC",serif;border:2px solid var(--gold);border-radius:50%}
-.node.side .n{background:#2f4a5a}
-.node b{display:block;font:700 18px "Noto Serif TC",serif}
-.node small{color:var(--dim);font-size:13px}
-.node[disabled]{opacity:.4;cursor:not-allowed}
-.node .ok{color:var(--gold);font-size:13px}
-.sec{margin:22px 0 4px;font:700 15px "Noto Serif TC",serif;color:var(--gold)}
-/* dialogue */
-.port{position:absolute;bottom:0;width:30%;max-width:190px;transition:opacity .3s}
-.port svg{width:100%;display:block}.port.l{left:2%}.port.r{right:2%}
-.box{background:var(--panel);border:2px solid var(--gold);border-top:0;padding:12px 16px 14px;min-height:150px;cursor:pointer}
-.who{font:900 18px "Noto Serif TC",serif;color:var(--gold);min-height:24px}
-.say{font-size:17px;margin:4px 0 0;min-height:56px}
-.say.nar{color:var(--dim);font-style:normal}
+.node{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:12px;align-items:center;text-align:start;background:var(--paper);color:var(--ink);border:2px solid var(--gold);box-shadow:inset 0 0 0 3px var(--paper),inset 0 0 0 4px #a8231a44;padding:10px 12px;min-height:64px;border-radius:2px}
+.node .n{width:44px;height:44px;display:grid;place-items:center;background:var(--red);color:#fff4d6;font:700 21px "LXGW WenKai TC",serif;border-radius:4px;transform:rotate(-4deg);box-shadow:inset 0 0 0 2px #fff4d688}
+.node.side .n{background:var(--jade)}
+.node b{display:block;font-size:20px}
+.node small{color:#6a5038;font-size:13px}
+.node[disabled]{opacity:.45;cursor:not-allowed}
+.node .ok{color:var(--red);font-size:13px;font-weight:700}
+.sec{display:flex;align-items:center;gap:10px;margin:22px 0 4px;font-size:18px;color:var(--gold)}
+.sec::before,.sec::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,transparent,var(--gold),transparent)}
+.port{position:absolute;bottom:0;width:32%;max-width:200px;transition:opacity .3s;z-index:2}
+.port svg{width:100%;display:block;filter:drop-shadow(0 2px 4px #0008)}
+.port.l{left:2%}.port.r{right:2%}
+.box{background:var(--paper);color:var(--ink);border:3px solid var(--gold);box-shadow:0 0 0 3px var(--red),inset 0 0 0 4px var(--paper),inset 0 0 0 5px #a8231a44;margin:6px 3px 3px;padding:12px 16px 14px;min-height:150px;cursor:pointer}
+.who{display:inline-block;min-height:0;font-size:17px;font-weight:700;color:#fff4d6;background:var(--red);padding:1px 12px;border-radius:2px}
+.who:empty{display:none}
+.say{font-size:19px;margin:6px 0 0;min-height:56px;color:var(--ink)}
+.say.nar{color:#6a5038}
 .choices{display:grid;gap:8px;margin-top:10px}
 .choices .btn{text-align:start}
-.hint{font-size:13px;color:var(--dim);text-align:end}
-/* games */
-.ghead{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 14px;background:var(--panel);border:2px solid var(--gold);border-top:0}
-.ghead b{color:var(--gold)}
+.hint{font-size:13px;color:#8a6a4a;text-align:end}
+.ghead{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 14px;background:var(--paper);color:var(--ink);border:3px solid var(--gold);box-shadow:0 0 0 3px var(--red);margin:6px 3px 3px}
+.ghead b{color:var(--red)}
 .gbody{position:absolute;inset:0}
 canvas{display:block;width:100%;height:100%;touch-action:none}
-.pads{display:flex;gap:10px;justify-content:center;padding:10px;background:var(--panel);border:2px solid var(--gold);border-top:0}
+.pads{display:flex;gap:10px;justify-content:center;padding:10px;margin:6px 3px 3px}
 .pads .btn{min-width:96px;font-size:22px;user-select:none;-webkit-user-select:none}
-.overlay{position:absolute;inset:0;display:grid;place-items:center;background:#0009;text-align:center;padding:16px}
-.overlay div{max-width:26em}
-.overlay h3{font-size:26px;color:var(--gold);margin-bottom:6px}
+.overlay{position:absolute;inset:0;display:grid;place-items:center;background:#1e0d0a99;text-align:center;padding:16px;z-index:6}
+.overlay>div{max-width:26em;background:var(--paper);color:var(--ink);border:3px solid var(--gold);box-shadow:0 0 0 3px var(--red);padding:14px 18px}
+.overlay h3{font-size:26px;color:var(--red);margin-bottom:6px}
+.overlay p{margin:0 0 10px}
 .grid{position:absolute;inset:4% 8%;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:repeat(4,minmax(0,1fr));gap:4px}
-.cell{border:0;background:none;padding:0;position:relative}
-.cell{min-height:0}.cell svg{width:100%;height:100%;display:block}
-.place{position:absolute;transform:translate(-50%,-50%);background:#16110dd9;border:2px solid var(--gold);padding:6px 12px;min-height:44px;font:700 16px "Noto Serif TC",serif;border-radius:4px}
+.cell{border:0;background:none;padding:0;position:relative;min-height:0}
+.cell svg{width:100%;height:100%;display:block}
+.place{position:absolute;transform:translate(-50%,-50%);background:var(--paper);color:var(--ink);border:2px solid var(--red);padding:6px 12px;min-height:44px;font-size:17px;font-weight:700;border-radius:2px}
 .star{position:absolute;transform:translate(-50%,-50%);width:44px;height:44px;border-radius:50%;border:0;background:radial-gradient(#fff6d0 0 18%,#e6b45088 30%,transparent 62%)}
 .star.done{background:radial-gradient(#fff 0 20%,#e6b450 34%,transparent 66%)}
 .star.next{animation:pulse 1.2s infinite}
-.star span{position:absolute;top:40px;left:50%;transform:translateX(-50%);font-size:13px;white-space:nowrap;color:var(--ink);text-shadow:0 1px 2px #000}
+.star span{position:absolute;top:40px;left:50%;transform:translateX(-50%);font-size:13px;white-space:nowrap;color:var(--txt);text-shadow:0 1px 2px #000}
 @keyframes pulse{50%{transform:translate(-50%,-50%) scale(1.25)}}
 .spots{position:absolute;inset:0}
 .spot{position:absolute;bottom:14%;transform:translateX(-50%);text-align:center;font-size:13px;width:18%}
@@ -74,9 +76,8 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 .jb svg{width:22%;transition:transform .2s}
 .jb.toss svg{animation:toss .9s ease-out}
 @keyframes toss{0%{transform:translateY(0) rotate(0)}40%{transform:translateY(-60%) rotate(540deg)}100%{transform:translateY(0) rotate(1080deg)}}
-/* codex */
-.note{background:var(--panel);border:1px solid var(--line);padding:14px 16px;margin-top:10px;border-radius:4px}
-.note h3{font-size:18px;color:var(--gold);margin-bottom:6px}
+.note{background:var(--paper);color:var(--ink);border:2px solid var(--gold);box-shadow:inset 0 0 0 3px var(--paper),inset 0 0 0 4px #a8231a44;padding:14px 16px;margin-top:10px;border-radius:2px}
+.note h3{font-size:20px;color:var(--red);margin-bottom:6px}
 .note p{margin:4px 0}
 .fine{font-size:13px;color:var(--dim)}
 a{color:var(--gold)}
@@ -121,41 +122,77 @@ a{color:var(--gold)}
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
-/* ---------- 背景插畫 ---------- */
+/* ---------- 背景插畫（水墨中國風） ---------- */
+const GO='#d9a441',GD='#7a5212';
 const sky=(a,b)=>`<defs><linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="400" height="240" fill="url(#sk)"/>`;
-const moon=(x,y)=>`<circle cx="${x}" cy="${y}" r="16" fill="#f6e7b8"/><circle cx="${x}" cy="${y}" r="30" fill="#f6e7b8" opacity=".12"/>`;
-const stars=()=>Array.from({length:26},(_,i)=>`<circle cx="${(i*67)%400}" cy="${(i*37)%110}" r="${i%3?0.8:1.4}" fill="#fff" opacity=".7"/>`).join('');
-const roof=(x,y,w,c='#c8321e')=>`<g transform="translate(${x} ${y})"><rect x="${w*.12}" y="18" width="${w*.76}" height="34" fill="#3a2418"/><rect x="${w*.4}" y="28" width="${w*.2}" height="24" fill="#e6b450" opacity=".85"/><path d="M0 20 Q${w*.5} 8 ${w} 20 L${w+6} 8 L${w*.86} 16 Q${w*.5} 2 ${w*.14} 16 L-6 8Z" fill="${c}"/><path d="M${w*.2} 8 Q${w*.5} -4 ${w*.8} 8" stroke="#e6b450" stroke-width="2" fill="none"/></g>`;
-const bamboo=(x,h)=>`<g stroke="#4f7a3a" stroke-width="3">${[0,9,18].map(d=>`<line x1="${x+d}" y1="240" x2="${x+d+3}" y2="${240-h+d}"/>`).join('')}</g><g fill="#6e9a4a">${[0,1,2,3].map(i=>`<ellipse cx="${x+6+i*5}" cy="${240-h+12+i*14}" rx="12" ry="3" transform="rotate(${i%2?25:-25} ${x+6+i*5} ${240-h+12+i*14})"/>`).join('')}</g>`;
-const house=(x,y)=>`<g transform="translate(${x} ${y})"><rect width="38" height="22" fill="#8a5a3c"/><path d="M-4 2 L19 -10 L42 2Z" fill="#5e3a28"/><rect x="15" y="9" width="8" height="13" fill="#2a1a12"/></g>`;
+const moon=(x,y,c='#f6e7b8')=>`<circle cx="${x}" cy="${y}" r="30" fill="${c}" opacity=".14"/><circle cx="${x}" cy="${y}" r="16" fill="${c}"/>`;
+const stars=()=>Array.from({length:20},(_,i)=>`<circle cx="${(i*67)%400}" cy="${(i*37)%100}" r="${i%3?0.7:1.2}" fill="#fff" opacity=".55"/>`).join('');
+const cloud=(x,y,s,c=GO,f='none',o=1)=>`<g transform="translate(${x} ${y}) scale(${s})" stroke="${c}" stroke-width="1.6" opacity="${o}" stroke-linecap="round"><path d="M0 10 q-11 0 -11 -8 q0 -8 9 -8 q2 -10 13 -10 q11 0 13 9 q10 -2 12 6 q2 9 -8 11z" fill="${f}"/><path d="M3 2 q0 -6 6 -6 q5 0 5 5 q0 3 -3 3 M22 0 q0 -5 5 -5 q4 0 4 4" fill="none"/></g>`;
+const mts=(d,c,o)=>`<path d="${d}" fill="${c}" opacity="${o}"/>`;
+const seaPat=(y0,y1,c,o)=>{let d='';for(let r=0,y=y0;y<=y1+12;r++,y+=11){for(let x=(r%2?-12:0);x<412;x+=24)d+=`M${x} ${y}a12 12 0 0 1 24 0M${x+6} ${y}a6 6 0 0 1 12 0`}return `<path d="${d}" fill="none" stroke="${c}" stroke-width="1" opacity="${o}"/>`};
+const roof=(x,y,w,c='#a8231a')=>`<g transform="translate(${x} ${y})"><rect x="${w*.12}" y="18" width="${w*.76}" height="34" fill="#5a2a1a"/><rect x="${w*.38}" y="26" width="${w*.24}" height="26" fill="#2a1a12"/><rect x="${w*.4}" y="20" width="${w*.2}" height="6" fill="${GO}"/><path d="M0 20 Q${w*.5} 10 ${w} 20 L${w+8} 4 L${w*.86} 15 Q${w*.5} 3 ${w*.14} 15 L-8 4Z" fill="${c}" stroke="${GO}" stroke-width="1"/><path d="M${w*.22} 9 Q${w*.5} -2 ${w*.78} 9" stroke="${GO}" stroke-width="2.5" fill="none"/><circle cx="${w*.5}" cy="1" r="3" fill="${GO}"/></g>`;
+const bamboo=(x,h,c='#2f4a32')=>`<g stroke="${c}" stroke-width="2.6">${[0,9,18].map(d=>`<line x1="${x+d}" y1="240" x2="${x+d+3}" y2="${240-h+d}"/>`).join('')}${[0,9,18].map(d=>`<path d="M${x+d-2} ${240-h*.5+d} h5 M${x+d-1} ${240-h*.25+d} h5" stroke-width="1"/>`).join('')}</g><g fill="${c}">${[0,1,2,3,4].map(i=>`<path d="M${x+4+i*5} ${240-h+10+i*12} q10 -4 18 ${i%2?4:-6} q-10 6 -18 0z" transform="rotate(${i%2?20:-25} ${x+4+i*5} ${240-h+10+i*12})"/>`).join('')}</g>`;
+const house=(x,y)=>`<g transform="translate(${x} ${y})"><rect y="2" width="40" height="22" fill="#a8452a"/><path d="M-6 3 Q20 -3 46 3 L51 -6 L42 -1 Q20 -8 -2 -1 L-11 -6Z" fill="#3a2a22"/><rect x="16" y="10" width="8" height="14" fill="#2a1a12"/><rect x="5" y="9" width="6" height="5" fill="${GO}" opacity=".6"/><rect x="29" y="9" width="6" height="5" fill="${GO}" opacity=".6"/></g>`;
 const wave=(y,c,o=1)=>`<path d="M0 ${y} ${Array.from({length:11},(_,i)=>`Q${i*40+20} ${y-8} ${i*40+40} ${y}`).join(' ')} V240 H0Z" fill="${c}" opacity="${o}"/>`;
+const farMts=(c='#5a6a66',o=.35)=>mts('M0 160 Q30 120 60 140 Q90 96 130 138 Q160 118 190 150 L0 170Z M180 160 Q230 100 270 136 Q300 112 330 140 Q370 100 400 130 V170 H180Z',c,o);
 const BG={
- sea:()=>sky('#0b1530','#22406a')+stars()+moon(320,48)+wave(150,'#183459')+wave(175,'#10284a')+`<g transform="translate(150 108)"><path d="M0 40 L100 40 L86 58 L12 58Z" fill="#5a3422"/><path d="M48 40 V-10 L86 30Z" fill="#c8321e"/><path d="M44 40 V0 L14 34Z" fill="#a8281a"/></g>`+wave(200,'#0b1d38'),
- mountain:()=>sky('#1a1430','#4a3250')+stars()+moon(70,40)+`<path d="M0 240 L0 150 L90 80 L170 140 L250 60 L400 160 V240Z" fill="#241c2a"/><path d="M0 240 L0 190 L120 140 L260 180 L400 150 V240Z" fill="#2f2a26"/>`+roof(220,96,90)+`<g transform="translate(110 186)"><path d="M0 14 Q4 -6 8 4 Q12 -14 16 6 Q20 -2 22 14Z" fill="#ff8a2a"/><path d="M6 14 Q9 2 12 8 Q14 2 16 14Z" fill="#ffd36a"/><ellipse cx="11" cy="20" rx="26" ry="5" fill="#5d8bb0" opacity=".8"/></g>`,
- village:()=>sky('#25324a','#d9a066')+`<rect y="170" width="400" height="70" fill="#5c4a34"/><rect y="196" width="400" height="44" fill="#4f7c8f"/><path d="M0 200 H400" stroke="#9cc3d0" stroke-width="1" opacity=".6"/>`+house(40,150)+house(110,156)+house(270,150)+bamboo(180,110)+bamboo(330,96)+bamboo(10,80),
- sick:()=>sky('#2a2a2e','#55504a')+`<rect y="170" width="400" height="70" fill="#3e352a"/>`+house(40,150)+house(110,156)+house(200,150)+house(290,156)+bamboo(350,100)+`<rect width="400" height="240" fill="#6a7a5a" opacity=".18"/>`,
- coast:()=>sky('#101a30','#1d3a5a')+stars()+`<path d="M0 240 V170 Q120 150 200 168 T400 160 V240Z" fill="#6b5a3e"/>`+wave(196,'#1c4a72',.95)+bamboo(30,90)+bamboo(360,80),
- temple:()=>sky('#3a1c14','#a8452a')+`<rect y="190" width="400" height="50" fill="#6a4a30"/>`+roof(110,110,180)+`<rect x="186" y="132" width="28" height="12" fill="#16110d"/><text x="200" y="141" font-size="8" text-anchor="middle" fill="#e6b450" font-family="serif">文興宮</text>`+bamboo(20,110)+bamboo(350,100),
- night:()=>sky('#05060c','#141a28')+stars()+moon(60,40)+`<rect y="180" width="400" height="60" fill="#14120e"/>`+house(70,160)+house(250,160)+bamboo(160,100)+bamboo(330,110),
- fest:()=>sky('#4a0e0a','#c8321e')+`<rect y="186" width="400" height="54" fill="#5a3422"/>`+roof(90,100,220,'#e6b450')+Array.from({length:12},(_,i)=>`<circle cx="${20+i*33}" cy="70" r="9" fill="#ff5a3a"/><rect x="${18+i*33}" y="78" width="4" height="8" fill="#e6b450"/>`).join('')+`<path d="M0 66 Q200 90 400 66" stroke="#2a1a12" fill="none"/>`,
- map:()=>`<rect width="400" height="240" fill="#1f3d5c"/><path d="M220 0 Q250 40 240 90 Q235 140 210 180 Q195 215 200 240 H400 V0Z" fill="#7a6a48"/><path d="M60 30 Q80 20 100 34 Q96 50 70 50Z" fill="#7a6a48"/><text x="74" y="66" font-size="9" fill="#e6d6a8" text-anchor="middle">泉州</text><path d="M110 50 Q170 60 236 80" stroke="#e6b450" stroke-dasharray="4 4" fill="none"/><text x="330" y="40" font-size="10" fill="#2a1a12">關仔嶺</text><path d="M318 46 l8 -14 l8 14z" fill="#3a2a1a"/>`
+ sea:()=>sky('#efe3c6','#cdb790')+`<circle cx="320" cy="58" r="18" fill="#c8321e" opacity=".85"/>`+farMts()+cloud(60,48,1,'#9a7a4a','#f6efe0',.9)+cloud(230,36,.8,'#9a7a4a','#f6efe0',.8)+`<rect y="150" width="400" height="90" fill="#2f5560"/>`+seaPat(156,240,'#d6e6de',.5)+`<g transform="translate(150 110)"><path d="M0 40 Q50 48 100 40 L86 58 L12 58Z" fill="#4a2a1a"/><path d="M48 40 V-10 L84 30Z" fill="#a8231a"/><path d="M44 40 V0 L14 34Z" fill="#c8321e"/><path d="M48 0 L80 26 M48 12 L82 32 M44 12 L20 32" stroke="#5a120c" stroke-width=".8"/></g>`,
+ mountain:()=>sky('#efe3c6','#d6c4a0')+farMts('#7a8480',.3)+mts('M0 240 V120 Q40 60 80 110 Q120 40 170 120 Q200 90 230 100 Q260 40 300 90 Q340 60 400 110 V240Z','#4a5a56',.55)+roof(222,82,86)+`<rect y="150" width="400" height="30" fill="#f6efe0" opacity=".75"/>`+cloud(40,150,1.1,'#9a8a6a','#f6efe0')+cloud(320,160,1,'#9a8a6a','#f6efe0')+mts('M0 240 V200 Q80 170 160 196 Q260 176 400 200 V240Z','#2f3a36',.85)+`<g transform="translate(110 192)"><path d="M0 14 Q4 -6 8 4 Q12 -14 16 6 Q20 -2 22 14Z" fill="#e85a1a"/><path d="M6 14 Q9 2 12 8 Q14 2 16 14Z" fill="#ffd36a"/><ellipse cx="11" cy="20" rx="26" ry="5" fill="#6f9aa0"/></g>`+`<circle cx="70" cy="40" r="14" fill="#c8321e" opacity=".8"/>`,
+ village:()=>sky('#f0e2c2','#dcc394')+farMts()+cloud(300,40,.9,'#9a7a4a','#f6efe0',.8)+`<rect y="170" width="400" height="70" fill="#b89a6a"/><rect y="198" width="400" height="42" fill="#6f9aa0"/>`+seaPat(204,240,'#e9f2ee',.45)+house(40,152)+house(110,158)+house(270,152)+bamboo(180,110)+bamboo(330,96)+bamboo(8,84),
+ sick:()=>sky('#cfc6ae','#9a937e')+farMts('#4a4a44',.35)+`<rect y="170" width="400" height="70" fill="#7a6a50"/>`+house(40,152)+house(110,158)+house(200,152)+house(290,158)+bamboo(350,100,'#3a4a3a')+`<rect width="400" height="240" fill="#4a5a3a" opacity=".2"/>`,
+ coast:()=>sky('#141c28','#2f4450')+stars()+moon(330,46)+cloud(70,40,1,'#d9a441',"none",.5)+`<path d="M0 240 V170 Q120 150 200 168 T400 160 V240Z" fill="#8a7450"/><rect y="192" width="400" height="48" fill="#1f3d48"/>`+seaPat(198,240,'#9cc3c8',.5)+bamboo(30,90,'#1f3326')+bamboo(360,80,'#1f3326'),
+ temple:()=>sky('#f0dcb0','#d89a5a')+cloud(40,40,1,GO,'#f6efe0',.9)+cloud(330,30,.9,GO,'#f6efe0',.9)+`<rect y="190" width="400" height="50" fill="#8a5a3a"/><path d="M0 190 H400" stroke="${GO}" stroke-width="2"/>`+roof(110,110,180)+`<rect x="182" y="131" width="36" height="13" fill="#16110d" stroke="${GO}"/><text x="200" y="141" font-size="8.5" text-anchor="middle" fill="${GO}" font-family="serif">文興宮</text>`+bamboo(20,110)+bamboo(350,100),
+ night:()=>sky('#0c1018','#1c2632')+stars()+moon(60,40)+cloud(250,50,1,'#d9a441','none',.35)+`<rect y="180" width="400" height="60" fill="#14120e"/>`+house(70,162)+house(250,162)+bamboo(160,100,'#1f3326')+bamboo(330,110,'#1f3326'),
+ fest:()=>sky('#6a0e08','#c8321e')+cloud(30,30,1,GO,'none',.6)+cloud(330,24,1,GO,'none',.6)+`<rect y="186" width="400" height="54" fill="#5a3422"/>`+roof(90,100,220,GO)+`<path d="M0 66 Q200 90 400 66" stroke="#2a1a12" fill="none"/>`+Array.from({length:12},(_,i)=>`<ellipse cx="${20+i*33}" cy="${72+Math.sin(i/11*Math.PI)*10}" rx="9" ry="10" fill="#e8301a" stroke="${GO}"/><rect x="${18+i*33}" y="${81+Math.sin(i/11*Math.PI)*10}" width="4" height="8" fill="${GO}"/>`).join(''),
+ map:()=>`<rect width="400" height="240" fill="#e6d3a6"/>`+seaPat(6,240,'#7a9a96',.5)+`<path d="M220 0 Q250 40 240 90 Q235 140 210 180 Q195 215 200 240 H400 V0Z" fill="#d8bf86" stroke="#5a4428" stroke-width="1.6"/><path d="M60 30 Q80 20 100 34 Q96 50 70 50Z" fill="#d8bf86" stroke="#5a4428" stroke-width="1.2"/>`+[[300,60],[330,90],[360,50],[350,130],[300,160]].map(([x,y])=>`<path d="M${x-10} ${y} L${x} ${y-12} L${x+10} ${y}" fill="none" stroke="#5a4428" stroke-width="1.4"/>`).join('')+`<text x="80" y="64" font-size="10" fill="#2a1a12" text-anchor="middle" font-family="serif">泉州</text><path d="M104 40 Q170 52 236 74" stroke="#a8231a" stroke-dasharray="4 4" fill="none" stroke-width="1.4"/><text x="336" y="34" font-size="10" fill="#2a1a12" font-family="serif">關仔嶺</text><rect x="12" y="200" width="30" height="30" fill="#a8231a"/><text x="27" y="214" font-size="10" fill="#f2e5c4" text-anchor="middle" font-family="serif">輿圖</text>`
 };
 const bg=k=>`<svg class="bg" viewBox="0 0 400 240" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${BG[k]()}</svg>`;
 
-/* ---------- 人物立繪 ---------- */
-function P(o){
- const halo=o.halo?`<circle cx="50" cy="38" r="30" fill="none" stroke="#e6b450" stroke-width="3"/><circle cx="50" cy="38" r="34" fill="#e6b450" opacity=".14"/>`:'';
- const eye=o.face==='#2a2420'?'#f0d27a':'#2a1a12';
- return `<svg viewBox="0 0 100 120" aria-hidden="true">${halo}<path d="M14 120 Q16 70 50 64 Q84 70 86 120Z" fill="${o.robe}"/>${o.sash?`<path d="M30 70 L70 120 L60 120 L24 76Z" fill="${o.sash}"/>`:''}<ellipse cx="50" cy="40" rx="18" ry="21" fill="${o.face}"/><circle cx="43" cy="40" r="2" fill="${eye}"/><circle cx="57" cy="40" r="2" fill="${eye}"/><path d="M45 50 Q50 53 55 50" stroke="${eye}" fill="none" stroke-width="1.5"/>${o.hat||''}${o.beard||''}${o.extra||''}</svg>`;
+/* ---------- 人物立繪（神像風格） ---------- */
+const cloudM=(x,y,c)=>`<path d="M${x} ${y} c0-4 5-4 5 0 c0-5 7-5 7 0 c0 3-3 3-3 1 M${x-2} ${y+2} h16" fill="none" stroke="${c}" stroke-width="1"/>`;
+const HATS={
+ fo:()=>`<rect x="33" y="27" width="34" height="5" fill="#2c5a8a"/><path d="M33 32 h34" stroke="${GO}" stroke-width="1.4"/><path d="M31 28 L27 12 L36 18 L40 5 L46 14 L50 1 L54 14 L60 5 L64 18 L73 12 L69 28Z" fill="${GO}" stroke="#a87a20" stroke-width=".8"/><circle cx="50" cy="5" r="3.2" fill="#c8321e"/><ellipse cx="50" cy="21" rx="4" ry="3.2" fill="#1f8a5a" stroke="#a87a20" stroke-width=".8"/><path d="M37 21 q4 -5 8 -1 M63 21 q-4 -5 -8 -1" stroke="#7a5a18" stroke-width="1.2" fill="none"/><text x="38" y="12" font-size="5" fill="#7a3a10" font-family="serif">佛</text><text x="57" y="12" font-size="5" fill="#7a3a10" font-family="serif">佛</text>`,
+ hood:()=>`<path d="M33 60 Q26 20 50 14 Q74 20 67 60 Q78 84 86 110 L70 82 Q66 48 64 36 Q58 27 50 27 Q42 27 36 36 Q34 48 30 82 L14 110 Q22 84 33 60Z" fill="#fbf8f0" stroke="#c9bfa8" stroke-width=".8"/><path d="M40 29 L42 19 L46 23 L50 14 L54 23 L58 19 L60 29Z" fill="${GO}" stroke="${GD}" stroke-width=".6"/><circle cx="50" cy="23" r="2.4" fill="#1f8a5a"/>`,
+ tudi:()=>`<path d="M67 18 q13 0 17 9 q-8 -2 -15 2Z M33 18 q-13 0 -17 9 q8 -2 15 2Z" fill="#6a2418" stroke="${GD}" stroke-width=".6"/><path d="M33 31 Q33 11 50 10 Q67 11 67 31Z" fill="#6a2418" stroke="${GD}"/>${cloudM(38,20,GO)}${cloudM(52,20,GO)}<path d="M32 27 H68 V32 H32Z" fill="${GO}"/><circle cx="50" cy="29.5" r="2.6" fill="#1f8a5a" stroke="${GD}" stroke-width=".5"/>`,
+ phoenix:()=>`<path d="M35 38 Q35 24 50 23 Q65 24 65 38 Q58 31 50 31 Q42 31 35 38Z" fill="#1a1414"/><path d="M32 31 L29 16 L38 21 L42 8 L50 15 L58 8 L62 21 L71 16 L68 31Z" fill="${GO}" stroke="${GD}" stroke-width=".7"/><path d="M42 14 q8 -12 18 -4 q-8 0 -10 7" fill="#c23a2a"/><circle cx="50" cy="24" r="2.6" fill="#c23a2a"/>${[33,36,64,67].map(x=>`<path d="M${x} 31 V48" stroke="${GO}" stroke-width=".7"/>${[36,41,46].map(y=>`<circle cx="${x}" cy="${y}" r="1.1" fill="#f4f0e0"/>`).join('')}`).join('')}`,
+ monk:()=>[[44,29],[50,28],[56,29],[44,33],[50,32],[56,33]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r=".9" fill="#8a5a3a"/>`).join(''),
+ straw:()=>`<path d="M10 33 L50 7 L90 33 Q50 39 10 33Z" fill="#d9b46a" stroke="#8a6a3a"/><path d="M50 7 L26 34 M50 7 L40 36 M50 7 L60 36 M50 7 L74 34" stroke="#a8874a" stroke-width=".7"/>`,
+ gua:()=>`<path d="M35 33 Q35 15 50 15 Q65 15 65 33Z" fill="#1c1c22"/><path d="M50 15 V33 M42 17 L40 33 M58 17 L60 33" stroke="#3a3a44" stroke-width=".6"/><circle cx="50" cy="13" r="2.6" fill="#c23a2a"/><rect x="34" y="30" width="32" height="3.5" fill="#2a2a34"/><rect x="47" y="29" width="6" height="5" fill="#2f6b5a"/>`
+};
+function F(o){
+ const sk=o.skin,ln=o.dark?'#0e1214':'#3a2218';let s='';
+ if(o.aura)s+=`<circle cx="50" cy="44" r="36" fill="${GO}" opacity=".16"/><circle cx="50" cy="44" r="31" fill="none" stroke="${GO}" stroke-width="2"/><circle cx="50" cy="44" r="27" fill="none" stroke="${GO}" stroke-width=".7" stroke-dasharray="2 2"/>`;
+ if(o.back)s+=o.back;
+ s+=`<path d="M8 120 Q10 76 50 68 Q90 76 92 120Z" fill="${o.robe}" stroke="${GD}" stroke-width=".8"/>`;
+ if(o.inner)s+=`<path d="M38 70 L50 98 L62 70Z" fill="${o.inner}"/>`;
+ s+=`<path d="M37 70 L50 97 L63 70" fill="none" stroke="${o.trim}" stroke-width="4.5"/><path d="M37 70 L50 97 L63 70" fill="none" stroke="${GD}" stroke-width=".6"/>`;
+ if(o.kasaya)s+=`<path d="M30 74 L76 120 H60 L26 82Z" fill="${o.kasaya}"/><path d="M34 79 L71 118 M28 86 L60 119" stroke="${GO}" stroke-width=".8"/><circle cx="35" cy="81" r="3" fill="none" stroke="${GO}" stroke-width="1.3"/>`;
+ const e=o.emb||GO;s+=cloudM(14,100,e)+cloudM(74,100,e)+cloudM(20,111,e)+cloudM(66,111,e)+cloudM(22,88,e)+cloudM(66,88,e);
+ if(o.seq)s+=[[20,86],[25,79],[31,75],[16,96],[69,75],[75,79],[80,86],[84,96]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="2.4" fill="#eef2f2" stroke="#97a3a8" stroke-width=".6"/>`).join('');
+ if(o.cloth)s+=`<path d="M6 106 Q50 98 94 106 V120 H6Z" fill="${o.cloth}"/><path d="M6 106 Q50 98 94 106" stroke="${GO}" stroke-width="1.2" fill="none"/>`;
+ s+=`<rect x="44" y="56" width="12" height="13" fill="${sk}"/><ellipse cx="35" cy="45" rx="3" ry="5" fill="${sk}"/><ellipse cx="65" cy="45" rx="3" ry="5" fill="${sk}"/><ellipse cx="50" cy="44" rx="15" ry="18" fill="${sk}"/>`;
+ if(o.blush)s+=`<circle cx="41" cy="50" r="3" fill="#e07a6a" opacity=".35"/><circle cx="59" cy="50" r="3" fill="#e07a6a" opacity=".35"/>`;
+ s+=o.eyes==='open'
+  ?`<path d="M39 39 q4-2.5 8 0 M53 39 q4-2.5 8 0" stroke="${ln}" stroke-width="1.4" fill="none"/><path d="M40 44 q3 -2.2 6 0 q-3 1.6 -6 0z M54 44 q3 -2.2 6 0 q-3 1.6 -6 0z" fill="#fffaf0" stroke="${ln}" stroke-width=".6"/><circle cx="43" cy="43.8" r="1.4" fill="${ln}"/><circle cx="57" cy="43.8" r="1.4" fill="${ln}"/>`
+  :`<path d="M39 39 q4-3 8-1 M53 38 q4-2 8 1" stroke="${ln}" stroke-width="1.2" fill="none"/><path d="M41 44 q3 2 6 0 M53 44 q3 2 6 0" stroke="${ln}" stroke-width="1.5" fill="none"/>`;
+ s+=`<path d="M49.5 46 q1.5 4 -1 5" stroke="${ln}" stroke-width=".8" fill="none" opacity=".6"/>`;
+ s+=o.lips?`<path d="M47 54.5 q3 1.6 6 0 q-3 -1.2 -6 0z" fill="#c23a2a"/>`:`<path d="M46.5 54 q3.5 1.8 7 0" stroke="${ln}" stroke-width="1.2" fill="none"/>`;
+ if(o.dot)s+=`<circle cx="50" cy="34" r="1.3" fill="#c23a2a"/>`;
+ s+=HATS[o.hat]();
+ if(o.tassel)s+=`<circle cx="34" cy="34" r="1.8" fill="#f4f0e0"/><circle cx="34" cy="38.5" r="2" fill="#1f8a5a"/><circle cx="66" cy="34" r="1.8" fill="#f4f0e0"/><circle cx="66" cy="38.5" r="2" fill="#1f8a5a"/><path d="M31 40 h6 l1 34 h-8Z M63 40 h6 l1 34 h-8Z" fill="${o.tassel}"/><path d="M33 46 v26 M35 46 v26 M65 46 v26 M67 46 v26" stroke="#0003" stroke-width=".6"/>`;
+ if(o.beard)s+=o.beard;
+ if(o.item)s+=o.item;
+ return `<svg viewBox="0 0 100 120" aria-hidden="true">${s}</svg>`;
 }
+const hands=c=>`<ellipse cx="50" cy="103" rx="10" ry="5" fill="${c}"/>`;
 const C={
- ying:{n:'釋應祥',s:P({robe:'#8a8478',sash:'#a0522d',face:'#d9a67a',hat:'<path d="M32 30 Q50 14 68 30" fill="#d9a67a"/>',extra:'<g fill="#5a3422">'+[0,1,2,3,4,5].map(i=>`<circle cx="${36+i*5.6}" cy="${74+Math.abs(i-2.5)*3}" r="2.6"/>`).join('')+'</g>'})},
- zs:{n:'清水祖師',s:`<svg viewBox="0 0 100 120" aria-hidden="true"><line x1="88" y1="6" x2="84" y2="120" stroke="#6a4630" stroke-width="3.5"/><path d="M10 120 Q12 74 50 68 Q88 74 90 120Z" fill="#e8743a"/><path d="M40 70 H60 V106 H40Z" fill="#ef8a4a"/><path d="M50 70 V106" stroke="#2a2420" stroke-width="2"/><path d="M42 84 q4 -5 8 0 q4 -5 8 0 M42 94 q4 -5 8 0 q4 -5 8 0" stroke="#e6b450" stroke-width="1.6" fill="none"/><circle cx="20" cy="88" r="2.6" fill="#e9eef0" stroke="#9aa6ac" stroke-width=".6"/><circle cx="24" cy="80" r="2.6" fill="#e9eef0" stroke="#9aa6ac" stroke-width=".6"/><circle cx="30" cy="76" r="2.6" fill="#e9eef0" stroke="#9aa6ac" stroke-width=".6"/><circle cx="20" cy="98" r="2.6" fill="#e9eef0" stroke="#9aa6ac" stroke-width=".6"/><circle cx="70" cy="76" r="2.6" fill="#e9eef0" stroke="#9aa6ac" stroke-width=".6"/><circle cx="76" cy="80" r="2.6" fill="#e9eef0" stroke="#9aa6ac" stroke-width=".6"/><circle cx="80" cy="88" r="2.6" fill="#e9eef0" stroke="#9aa6ac" stroke-width=".6"/><circle cx="80" cy="98" r="2.6" fill="#e9eef0" stroke="#9aa6ac" stroke-width=".6"/><path d="M6 104 Q50 96 94 104 V120 H6Z" fill="#d8362a"/><ellipse cx="50" cy="44" rx="15" ry="18" fill="#2f363a"/><path d="M41 43 q3 2 6 0 M53 43 q3 2 6 0" stroke="#11161a" stroke-width="1.6" fill="none"/><path d="M47 54 q3 1.5 6 0" stroke="#11161a" stroke-width="1.3" fill="none"/><rect x="33" y="27" width="34" height="5" fill="#2c5a8a"/><path d="M33 32 h34" stroke="#e6b450" stroke-width="1.4"/><path d="M31 28 L27 12 L36 18 L40 5 L46 14 L50 1 L54 14 L60 5 L64 18 L73 12 L69 28Z" fill="#e6b450" stroke="#a87a20" stroke-width=".8"/><circle cx="50" cy="5" r="3.2" fill="#c8321e"/><ellipse cx="50" cy="21" rx="4" ry="3.2" fill="#1f8a5a" stroke="#a87a20" stroke-width=".8"/><path d="M37 21 q4 -5 8 -1 M63 21 q-4 -5 -8 -1" stroke="#7a5a18" stroke-width="1.2" fill="none"/><text x="38" y="12" font-size="5" fill="#7a3a10" font-family="serif">佛</text><text x="57" y="12" font-size="5" fill="#7a3a10" font-family="serif">佛</text><circle cx="34" cy="34" r="1.8" fill="#f4f0e0"/><circle cx="34" cy="38.5" r="2" fill="#1f8a5a"/><circle cx="66" cy="34" r="1.8" fill="#f4f0e0"/><circle cx="66" cy="38.5" r="2" fill="#1f8a5a"/><path d="M31 40 h6 l1 34 h-8Z M63 40 h6 l1 34 h-8Z" fill="#f2b632"/><path d="M33 46 v26 M35 46 v26 M65 46 v26 M67 46 v26" stroke="#d9971a" stroke-width=".6"/></svg>`},
- gy:{n:'觀音佛祖',s:P({robe:'#efe8da',face:'#f2d8bd',halo:1,hat:'<path d="M28 44 Q30 12 50 12 Q70 12 72 44 L66 30 Q50 20 34 30Z" fill="#fffaf0"/><circle cx="50" cy="28" r="3" fill="#c8321e"/>',extra:'<path d="M74 90 q6 -6 0 -14 h-4 q-6 8 0 14z" fill="#9cc3d0"/><path d="M72 76 q-2 -14 6 -22" stroke="#6e9a4a" stroke-width="2" fill="none"/>'})},
- td:{n:'土地公',s:P({robe:'#c9962a',sash:'#8a2a1a',face:'#f0c99a',hat:'<path d="M30 24 Q50 4 70 24 L72 30 H28Z" fill="#5a2a1a"/><rect x="26" y="26" width="48" height="4" fill="#e6b450"/>',beard:'<path d="M34 46 Q50 96 66 46 Q58 56 50 54 Q42 56 34 46Z" fill="#fff"/>',extra:'<line x1="84" y1="60" x2="80" y2="120" stroke="#6a4a30" stroke-width="4"/>'})},
- zl:{n:'註生娘娘',s:P({robe:'#d9728a',sash:'#e6b450',face:'#f4d6c0',halo:1,hat:'<path d="M30 26 L36 8 L44 22 L50 4 L56 22 L64 8 L70 26Z" fill="#e6b450"/><circle cx="50" cy="16" r="3" fill="#c8321e"/>'})},
- cun:{n:'村民 阿水',s:P({robe:'#3a5a7a',face:'#c98e5e',hat:'<path d="M14 30 L50 6 L86 30Z" fill="#d9b46a"/><path d="M14 30 H86" stroke="#8a6a3a" stroke-width="2"/>'})},
- chen:{n:'陳士忠',s:P({robe:'#2f4a5a',sash:'#8a6a3a',face:'#e0b088',hat:'<rect x="34" y="12" width="32" height="14" fill="#16110d"/><rect x="26" y="20" width="48" height="4" fill="#16110d"/>',beard:'<path d="M44 54 Q50 70 56 54" fill="#2a1a12"/>'})},
+ ying:{n:'釋應祥',s:F({robe:'#7d7466',trim:'#5a5246',kasaya:'#a8522a',skin:'#dcab80',eyes:'open',hat:'monk',emb:'#5a5246',item:hands('#dcab80')+Array.from({length:13},(_,i)=>{const t=i/12;return `<circle cx="${36+28*t}" cy="${70+22*Math.sin(Math.PI*t)}" r="2.2" fill="#5a3422"/>`}).join('')})},
+ zs:{n:'清水祖師',s:F({aura:1,robe:'#e8743a',inner:'#ef8a4a',trim:GO,skin:'#2f363a',dark:1,hat:'fo',seq:1,cloth:'#d8362a',tassel:'#f2b632',back:'<line x1="88" y1="4" x2="84" y2="120" stroke="#6a4630" stroke-width="3.5"/><circle cx="88" cy="4" r="3" fill="#d9a441"/>'})},
+ gy:{n:'觀音佛祖',s:F({aura:1,robe:'#f7f2e6',inner:'#e9dfc8',trim:'#c9a96a',skin:'#f3d9bf',blush:1,lips:1,dot:1,hat:'hood',emb:'#c9a96a',item:hands('#f3d9bf')+'<path d="M46 101 q-5 -6 1 -11 v-6 h6 v6 q6 5 1 11z" fill="#e8f2f0" stroke="#6a9a9a"/><path d="M50 84 q-5 -12 3 -22 M50 84 q7 -10 3 -20" stroke="#3f7a3a" stroke-width="1.3" fill="none"/><path d="M53 64 q4 -1 5 3 M52 70 q-5 0 -5 4 M54 74 q4 0 5 3" stroke="#3f7a3a" stroke-width="2" stroke-linecap="round"/>'})},
+ td:{n:'土地公',s:F({aura:1,robe:'#d4a637',inner:'#e8c35a',trim:'#a8231a',emb:'#8a5a18',skin:'#f0c99a',blush:1,hat:'tudi',seq:1,cloth:'#a8231a',tassel:'#c8321e',back:'<path d="M86 120 L82 30" stroke="#6a4630" stroke-width="3.5"/><path d="M82 30 q-7 -9 2 -15 q9 2 4 11z" fill="#6a4630"/>',beard:'<path d="M38 37 q5 -3.5 9 0 M53 37 q5 -3.5 9 0" stroke="#fff" stroke-width="2.6" fill="none" stroke-linecap="round"/><path d="M38 50 Q40 60 44 58 Q46 61 50 60 Q54 61 56 58 Q60 60 62 50 Q66 80 57 98 Q53 92 50 101 Q47 92 43 98 Q34 80 38 50Z" fill="#fbfbf6" stroke="#d6d2c4" stroke-width=".6"/><path d="M42 53 q8 -3 16 0" stroke="#fff" stroke-width="3" stroke-linecap="round"/>',item:hands('#f0c99a')+`<path d="M39 97 q11 7 22 0 l-3 7 h-16z" fill="${GO}" stroke="${GD}"/><ellipse cx="50" cy="96" rx="5" ry="3" fill="#f0d070" stroke="${GD}"/>`})},
+ zl:{n:'註生娘娘',s:F({aura:1,robe:'#d96a86',inner:'#e88aa0',trim:GO,skin:'#f6dcc6',blush:1,lips:1,hat:'phoenix',seq:1,cloth:'#a8231a',tassel:'#f2b632',item:hands('#f6dcc6')+`<rect x="40" y="88" width="20" height="14" fill="#f2e6c6" stroke="${GD}"/><path d="M50 88 v14" stroke="${GD}"/><text x="45" y="97" font-size="4.2" fill="#7a3a10" font-family="serif">註</text><text x="52" y="97" font-size="4.2" fill="#7a3a10" font-family="serif">生</text>`})},
+ cun:{n:'村民 阿水',s:F({robe:'#2f5577',trim:'#e9e2d0',emb:'#6a8aa8',skin:'#c98e5e',eyes:'open',hat:'straw',item:'<path d="M74 92 h16 l-2 18 h-12z" fill="#8a6a3a" stroke="#5a4428"/><path d="M74 92 q8 -12 16 0" stroke="#5a4428" fill="none"/><ellipse cx="82" cy="93" rx="7" ry="1.6" fill="#9cdcf0"/>'})},
+ chen:{n:'陳士忠',s:F({robe:'#27404e',inner:'#1a1a22',trim:GO,emb:'#5a7a8a',skin:'#e0b088',eyes:'open',hat:'gua',beard:'<path d="M44 52 q-4 2 -6 6 M56 52 q4 2 6 6" stroke="#1a1414" stroke-width="1.5" fill="none"/><path d="M48 57 q2 10 2 13 q0 -3 2 -13z" fill="#1a1414"/>'})},
  nar:{n:'',s:''}
 };
 
@@ -404,7 +441,7 @@ jiaobei(done){
 function runGame(k,cb){GAMES[k](()=>{if(stopGame){stopGame();stopGame=null}cb()})}
 
 /* ---------- 封面 ---------- */
-$('#tstage').insertAdjacentHTML('afterbegin',`<svg class="bg" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="tg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d0a14"/><stop offset=".7" stop-color="#3a1810"/><stop offset="1" stop-color="#16110d"/></linearGradient></defs><rect width="400" height="300" fill="url(#tg)"/>${stars()}${moon(330,50)}<g transform="translate(40 60) scale(3.2)" opacity=".95">${roof(0,0,100)}</g><g fill="#a8714a" stroke="#6a4630" stroke-width="1.5"><path d="M108 150 q-6 -22 18 -24 q22 -2 30 14 v40 h-48Z"/><path d="M292 150 q6 -22 -18 -24 q-22 -2 -30 14 v40 h48Z"/><circle cx="118" cy="136" r="2.5" fill="#2a1a12"/><circle cx="282" cy="136" r="2.5" fill="#2a1a12"/></g><g transform="translate(120 34) scale(1.6)">${C.zs.s.replace('<svg viewBox="0 0 100 120" aria-hidden="true">','<svg width="100" height="120" viewBox="0 0 100 120">')}</g>${bamboo(0,170).replace(/240/g,'300')}${bamboo(360,150).replace(/240/g,'300')}<g fill="none" stroke="#e6d6b8" stroke-width="1.5" opacity=".35"><path d="M120 300 q-10 -40 6 -70 q14 -26 -4 -60"><animate attributeName="d" dur="6s" repeatCount="indefinite" values="M120 300 q-10 -40 6 -70 q14 -26 -4 -60;M120 300 q10 -40 -6 -70 q-14 -26 4 -60;M120 300 q-10 -40 6 -70 q14 -26 -4 -60"/></path><path d="M280 300 q10 -40 -6 -70 q-14 -26 4 -60"><animate attributeName="d" dur="7s" repeatCount="indefinite" values="M280 300 q10 -40 -6 -70 q-14 -26 4 -60;M280 300 q-10 -40 6 -70 q14 -26 -4 -60;M280 300 q10 -40 -6 -70 q-14 -26 4 -60"/></path></g></svg>`);
+$('#tstage').insertAdjacentHTML('afterbegin',`<svg class="bg" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="tg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6a140c"/><stop offset="1" stop-color="#2a0806"/></linearGradient><radialGradient id="tglow"><stop offset="0" stop-color="#f2c86a" stop-opacity=".55"/><stop offset="1" stop-color="#f2c86a" stop-opacity="0"/></radialGradient></defs><rect width="400" height="300" fill="url(#tg)"/>${[[40,70,1],[320,60,1.1],[60,200,.9],[330,210,.9],[190,26,.7]].map(([x,y,s])=>cloud(x,y,s,GO,'none',.45)).join('')}<circle cx="200" cy="150" r="130" fill="url(#tglow)"/><rect x="0" y="0" width="400" height="22" fill="#a8231a"/><path d="M0 22 H400 M0 4 H400" stroke="${GO}" stroke-width="2"/>${[0,1,2,3,4,5,6,7,8,9].map(i=>`<path d="M${i*40+8} 9 h10 v6 h-6 v-3" stroke="${GO}" fill="none" stroke-width="1.4"/>`).join('')}<g fill="#a8231a" stroke="${GO}" stroke-width="2"><rect x="10" y="40" width="34" height="220"/><rect x="356" y="40" width="34" height="220"/></g>${[...'清水濟世'].map((c,i)=>`<text x="27" y="${84+i*48}" font-size="26" fill="${GO}" text-anchor="middle" font-family="serif" font-weight="700">${c}</text>`).join('')}${[...'竹港流芳'].map((c,i)=>`<text x="373" y="${84+i*48}" font-size="26" fill="${GO}" text-anchor="middle" font-family="serif" font-weight="700">${c}</text>`).join('')}<g fill="#a8714a" stroke="#5a3420" stroke-width="1.6"><path d="M120 60 Q200 30 280 60 V200 H120Z" fill="#8a5434"/><path d="M98 168 q-8 -30 22 -34 q28 -4 38 18 v50 h-60Z"/><path d="M302 168 q8 -30 -22 -34 q-28 -4 -38 18 v50 h60Z"/><circle cx="110" cy="148" r="3" fill="#2a1a12"/><circle cx="290" cy="148" r="3" fill="#2a1a12"/></g>${cloud(150,70,1.1,'#c99a5a','none',.8)+cloud(220,74,1,'#c99a5a','none',.8)}<g transform="translate(108 44) scale(1.84)">${C.zs.s.replace('<svg viewBox="0 0 100 120" aria-hidden="true">','<svg width="100" height="120" viewBox="0 0 100 120">')}</g><rect x="0" y="262" width="400" height="38" fill="#3a1a10"/><path d="M0 262 H400" stroke="${GO}" stroke-width="2"/><g transform="rotate(-6 328 272)"><rect x="306" y="250" width="44" height="44" fill="#c8321e" rx="3"/><rect x="309" y="253" width="38" height="38" fill="none" stroke="#f2e5c4" stroke-width="1.5"/><text x="328" y="269" font-size="13" fill="#f2e5c4" text-anchor="middle" font-family="serif">文興</text><text x="328" y="285" font-size="13" fill="#f2e5c4" text-anchor="middle" font-family="serif">祖師</text></g></svg>`);
 
 $('#notes').innerHTML=NOTES.map(n=>`<div class="note"><h3>${n[0]}</h3><p>${n[1]}</p></div>`).join('')+`<p class="fine" style="margin-top:14px">資料來源：<a href="https://crgis.rchss.sinica.edu.tw/temples/KaohsiungCity/yungan/1216006-WXG">文化資源地理資訊系統</a>、<a href="https://khh.travel/zh-tw/attractions/detail/328/">高雄旅遊網</a>、<a href="https://tw.news.yahoo.com/%E5%9C%93%E5%AF%82%E5%B0%B1%E6%88%90%E7%A5%9E-%E7%AB%B9%E4%BB%94%E6%B8%AF%E6%96%87%E8%88%88%E5%AE%AE%E7%A5%96%E5%B8%AB%E5%85%AC%E5%82%B3%E5%A5%87-000502069.html">〈圓寂就成神！竹仔港文興宮祖師公傳奇〉</a>、<a href="https://tprn.news/2022/12/13/38420/">臺灣公論報</a>、<a href="https://e64632.blogspot.com/2020/04/blog-post_2.html">世界珍奇廟</a>。</p>`;
 
