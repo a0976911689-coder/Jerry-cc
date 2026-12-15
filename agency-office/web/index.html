@@ -5,53 +5,164 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AI Agency Office</title>
 <link rel="stylesheet" href="styles.css">
+<script type="importmap">
+{ "imports": { "three": "/vendor/three/build/three.module.js", "three/addons/": "/vendor/three/examples/jsm/" } }
+</script>
 </head>
 <body>
 <header class="top">
-  <div>
+  <div class="brand">
     <h1>AI Agency Office</h1>
-    <p class="sub">員工即時狀態監控（第一階段）</p>
+    <p class="sub" id="sub">3D 虛擬公司營運管理</p>
   </div>
-  <div class="conn" id="conn" role="status" aria-live="polite"><span class="dot"></span><span id="connText">連線中…</span></div>
+  <div class="kpis" id="kpis" aria-label="即時指標"></div>
+  <div class="top-actions">
+    <button class="btn ghost" id="btnReport" type="button">每日簡報</button>
+    <button class="btn ghost notif-btn" id="btnNotif" type="button" aria-label="通知">通知 <span class="count-dot" id="notifCount" hidden>0</span></button>
+    <button class="btn danger" id="btnStop" type="button" aria-pressed="false">緊急停止</button>
+    <div class="conn" id="conn" role="status" aria-live="polite"><span class="dot"></span><span id="connText">連線中…</span></div>
+  </div>
 </header>
 
-<main>
-  <section aria-label="公司總覽" class="tiles" id="tiles"></section>
-
-  <section class="notice" id="notice" hidden></section>
-
-  <section class="toolbar" aria-label="篩選">
-    <label>搜尋 <input id="q" type="search" placeholder="姓名或專長"></label>
-    <label>狀態
-      <select id="fStatus">
-        <option value="">全部</option>
-        <option value="working">執行中</option>
-        <option value="unknown">狀態未知</option>
-        <option value="error">異常</option>
-        <option value="done">今日已交付</option>
-        <option value="idle">待命</option>
-      </select>
-    </label>
-    <label>部門 <select id="fDept"><option value="">全部</option></select></label>
-    <label class="chk"><input type="checkbox" id="fAssigned"> 只看有執行紀錄</label>
-    <span class="count" id="count"></span>
+<div class="app">
+  <section class="stage" id="stage" aria-label="3D 辦公室">
+    <div class="stage-tools" role="toolbar" aria-label="樓層與視角">
+      <div class="seg" id="floors">
+        <button type="button" data-floor="0">全部</button>
+        <button type="button" data-floor="1" class="on">1F 大廳</button>
+        <button type="button" data-floor="2">2F 研發</button>
+        <button type="button" data-floor="3">3F 商務</button>
+      </div>
+      <div class="seg">
+        <button type="button" id="rotL" title="向左旋轉" aria-label="向左旋轉">⟲</button>
+        <button type="button" id="rotR" title="向右旋轉" aria-label="向右旋轉">⟳</button>
+        <button type="button" id="zoomIn" title="放大" aria-label="放大">＋</button>
+        <button type="button" id="zoomOut" title="縮小" aria-label="縮小">－</button>
+        <button type="button" id="resetView" title="重設視角">重設</button>
+      </div>
+      <div class="seg" id="followBar" hidden><span id="followText"></span><button type="button" id="stopFollow">停止跟隨</button></div>
+    </div>
+    <div class="legend" id="legend" aria-label="狀態圖例"></div>
+    <div class="nogl" id="nogl" hidden>此瀏覽器無法使用 WebGL，3D 辦公室無法顯示。請改用右側「員工」清單操作，所有功能都可使用。</div>
   </section>
 
-  <div class="layout">
-    <section id="depts" aria-label="部門與員工"></section>
-    <aside id="panel" class="panel" aria-label="員工詳情" hidden></aside>
-  </div>
+  <aside class="side" aria-label="管理面板">
+    <nav class="tabs" role="tablist" id="tabs">
+      <button role="tab" data-tab="overview" aria-selected="true">總覽</button>
+      <button role="tab" data-tab="agents">員工</button>
+      <button role="tab" data-tab="tasks">任務</button>
+      <button role="tab" data-tab="deliverables">交付物</button>
+      <button role="tab" data-tab="meetings">會議</button>
+      <button role="tab" data-tab="schedules">排程</button>
+      <button role="tab" data-tab="performance">績效</button>
+      <button role="tab" data-tab="notifications">通知</button>
+      <button role="tab" data-tab="settings">設定</button>
+    </nav>
+    <div class="tabpanels">
+      <section role="tabpanel" data-panel="overview" id="p-overview"></section>
+      <section role="tabpanel" data-panel="agents" hidden>
+        <div class="filters">
+          <input id="q" type="search" placeholder="搜尋姓名或專長" aria-label="搜尋員工">
+          <select id="fStatus" aria-label="狀態篩選"><option value="">全部狀態</option></select>
+          <select id="fDept" aria-label="部門篩選"><option value="">全部部門</option></select>
+        </div>
+        <div id="agentList" class="list"></div>
+      </section>
+      <section role="tabpanel" data-panel="tasks" hidden>
+        <details class="formbox" id="newTaskBox">
+          <summary>＋ 派發新任務</summary>
+          <form id="newTask" class="form">
+            <label>負責員工<input name="agentId" list="agentOptions" required placeholder="輸入或選擇員工名稱"></label>
+            <label>任務名稱<input name="title" required maxlength="200"></label>
+            <label>任務內容<textarea name="instructions" rows="3"></textarea></label>
+            <label>驗收標準<textarea name="acceptance" rows="2" placeholder="交付什麼檔案、要符合什麼條件"></textarea></label>
+            <div class="row">
+              <label>優先順序<select name="priority"><option value="1">高</option><option value="2" selected>中</option><option value="3">低</option></select></label>
+              <label>截止時間<input name="dueAt" type="datetime-local"></label>
+            </div>
+            <p class="hint">派工後會真的呼叫子代理執行，會產生 API 花費（受每日預算與單一任務上限保護）。</p>
+            <button class="btn primary" type="submit">派工</button>
+          </form>
+        </details>
+        <div class="filters">
+          <select id="fTask" aria-label="任務狀態篩選">
+            <option value="">全部任務</option>
+            <option value="open">進行中（未結案）</option>
+            <option value="pending_approval">等待批准</option>
+            <option value="review">待驗收</option>
+            <option value="failed">失敗</option>
+            <option value="accepted">已驗收</option>
+          </select>
+          <input id="fTaskAgent" type="search" placeholder="依員工篩選" aria-label="依員工篩選任務">
+        </div>
+        <div id="taskList" class="list"></div>
+      </section>
+      <section role="tabpanel" data-panel="deliverables" hidden><div id="delivList" class="list"></div></section>
+      <section role="tabpanel" data-panel="meetings" hidden>
+        <details class="formbox">
+          <summary>＋ 召開會議</summary>
+          <form id="newMeeting" class="form">
+            <label>會議名稱<input name="title" required></label>
+            <label>議題<textarea name="topic" rows="3" required></textarea></label>
+            <label>與會者（2–6 位，用逗號分隔）<input name="participants" required placeholder="Frontend Developer, Backend Architect"></label>
+            <label>技術總監（裁決者）<input name="directorId" list="agentOptions" placeholder="預設：Software Architect"></label>
+            <p class="hint">流程：各自提出觀點 → 交叉檢查 → 技術總監裁決 → 建立任務。會議產生的任務需要你批准才會執行。每位與會者每階段都是一次真實執行（會花費 API）。</p>
+            <button class="btn primary" type="submit">開會</button>
+          </form>
+        </details>
+        <div id="meetingList" class="list"></div>
+      </section>
+      <section role="tabpanel" data-panel="schedules" hidden>
+        <details class="formbox">
+          <summary>＋ 新增排程</summary>
+          <form id="newSchedule" class="form">
+            <label>排程名稱<input name="title" required></label>
+            <label>負責員工<input name="agentId" list="agentOptions" required></label>
+            <label>類型
+              <select name="kind">
+                <option value="daily">每天固定時間（台灣時間）</option>
+                <option value="interval">固定間隔</option>
+                <option value="on_delivered">某員工交付後接續</option>
+              </select>
+            </label>
+            <div class="row">
+              <label data-kind="daily">時間<input name="atTime" type="time" value="09:00"></label>
+              <label data-kind="interval" hidden>每幾分鐘<input name="everyMinutes" type="number" min="15" value="60"></label>
+              <label data-kind="on_delivered" hidden>觸發員工<input name="triggerAgentId" list="agentOptions"></label>
+            </div>
+            <label>任務內容<textarea name="instructions" rows="2"></textarea></label>
+            <label>驗收標準<textarea name="acceptance" rows="2"></textarea></label>
+            <label class="chk"><input type="checkbox" name="requiresApproval" checked> 每次產生的任務都要我批准</label>
+            <button class="btn primary" type="submit">建立排程</button>
+          </form>
+        </details>
+        <div id="scheduleList" class="list"></div>
+      </section>
+      <section role="tabpanel" data-panel="performance" hidden>
+        <div class="filters">
+          <div class="seg" id="perfPeriod">
+            <button type="button" data-period="day">今日</button>
+            <button type="button" data-period="week" class="on">近 7 天</button>
+            <button type="button" data-period="month">近 30 天</button>
+          </div>
+        </div>
+        <div id="perfBody"></div>
+      </section>
+      <section role="tabpanel" data-panel="notifications" hidden>
+        <div class="filters"><button class="btn ghost" id="readAll" type="button">全部標為已讀</button></div>
+        <div id="notifList" class="list"></div>
+      </section>
+      <section role="tabpanel" data-panel="settings" hidden><div id="settingsBody"></div></section>
+    </div>
+  </aside>
+</div>
 
-  <section aria-label="最近執行紀錄" class="runs">
-    <h2>最近執行紀錄</h2>
-    <div class="tablewrap"><table id="runs">
-      <thead><tr><th>開始時間</th><th>員工</th><th>任務</th><th>狀態</th><th>耗時</th><th>Token</th></tr></thead>
-      <tbody></tbody>
-    </table></div>
-  </section>
+<aside class="drawer" id="drawer" aria-label="員工詳情" hidden></aside>
 
-  <footer class="foot" id="foot"></footer>
-</main>
-<script src="app.js" type="module"></script>
+<dialog id="modal"><div class="modal-head"><h2 id="modalTitle"></h2><button class="btn ghost" id="modalClose" type="button" aria-label="關閉">✕</button></div><div id="modalBody" class="modal-body"></div></dialog>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<datalist id="agentOptions"></datalist>
+
+<script src="js/main.js" type="module"></script>
 </body>
 </html>

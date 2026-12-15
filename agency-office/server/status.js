@@ -71,8 +71,11 @@ export function buildOffice(registryAgents, runs, { now = Date.now(), timeZone =
     const lastEnd = useTask ? lastTask.finishedAt : lastRunEnd;
 
     let status = 'idle';
+    // 會議進行中（自己還有尚未完成的會議任務）就待在會議室，避免階段之間來回走動
+    const meetingOpen = myTasks.some((t) => t.meetingId && ['queued', 'blocked', 'running'].includes(t.status));
     if (tRunning.some((t) => t.meetingId)) status = 'meeting';
     else if (active.length || tRunning.length) status = 'working';
+    else if (meetingOpen) status = 'meeting';
     else if (myTasks.some((t) => t.status === 'pending_approval')) status = 'waiting_approval';
     else if (myTasks.some((t) => t.status === 'blocked')) status = 'waiting';
     else if (!dispatchable && myTasks.some((t) => t.status === 'queued')) status = 'offline';
