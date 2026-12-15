@@ -184,6 +184,7 @@ export function scanRuns(projectsDir, opts = {}) {
   const notifMap = new Map();
   const fileErrors = [];
   const agentFileMtime = new Map();
+  const agentFiles = new Map();
 
   const cache = opts.cache || new Map();
   const live = new Set();
@@ -191,7 +192,7 @@ export function scanRuns(projectsDir, opts = {}) {
     live.add(t.file);
     let parsed;
     try { parsed = readIncremental(t, cache); } catch (err) { fileErrors.push({ file: t.file, reason: err.code || err.message }); continue; }
-    if (t.kind === 'subagent') agentFileMtime.set(t.agentId, parsed.mtimeMs);
+    if (t.kind === 'subagent') { agentFileMtime.set(t.agentId, parsed.mtimeMs); agentFiles.set(t.agentId, t.file); }
     const { starts, results, notifications } = parsed;
     for (const s of starts) if (!startMap.has(s.toolUseId)) startMap.set(s.toolUseId, s);
     for (const r of results) resultMap.set(r.toolUseId, r);
@@ -245,6 +246,8 @@ export function scanRuns(projectsDir, opts = {}) {
     if (status === 'running' && now - lastActivityMs > staleAfterMs) status = 'unknown';
 
     const d = res && res.detail;
+    // 執行中的子代理：讀它自己紀錄檔的最後一段，取得「最近一次使用的工具」（真實活動，不猜）
+    const tool = status === 'running' && agentId && agentFiles.has(agentId) ? lastToolUse(agentFiles.get(agentId)) : null;
     runs.push({
       toolUseId: s.toolUseId,
       agentType: s.agentType,
@@ -263,8 +266,37 @@ export function scanRuns(projectsDir, opts = {}) {
       toolUseCount: d && Number.isFinite(d.totalToolUseCount) ? d.totalToolUseCount : null,
       model: (d && d.resolvedModel) || (meta && meta.model) || null,
       evidence,
+      currentTool: tool ? tool.name : null,
+      currentToolAt: tool ? tool.at : null,
     });
   }
   runs.sort((a, b) => String(a.startedAt).localeCompare(String(b.startedAt)));
   return { runs, fileErrors, transcriptCount: transcripts.length };
+}
+
+/** 讀紀錄檔最後 64KB，找最近一次 tool_use 的工具名稱 */
+export function lastToolUse(file) {
+  let fd;
+  try {
+    fd = fs.openSync(file, 'r');
+    const size = fs.fstatSync(fd).size;
+    const len = Math.min(size, 65536);
+    const buf = Buffer.alloc(len);
+    fs.readSync(fd, buf, 0, len, size - len);
+    const lines = buf.toString('utf8').split('\n');
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const line = lines[i];
+      if (!line.includes('"tool_use"')) continue;
+      const o = safeJson(line);
+      const content = o && o.message && Array.isArray(o.message.content) ? o.message.content : [];
+      for (let j = content.length - 1; j >= 0; j--) {
+        if (content[j] && content[j].type === 'tool_use' && content[j].name) return { name: String(content[j].name), at: o.timestamp || null };
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  } finally {
+    if (fd !== undefined) try { fs.closeSync(fd); } catch { /* 略 */ }
+  }
 }

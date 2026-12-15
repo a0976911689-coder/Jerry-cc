@@ -39,13 +39,21 @@ export function claudeCliAvailable(bin = 'claude') {
   }
 }
 
-/** 解析 claude -p --output-format json 的輸出 */
+/** 解析 claude -p 的輸出（json 或 stream-json，取最後一筆 type=result） */
 export function parseCliOutput(stdout) {
   const text = String(stdout || '').trim();
-  const start = text.lastIndexOf('\n{') >= 0 ? text.lastIndexOf('\n{') + 1 : text.indexOf('{');
   let data = null;
-  for (const candidate of [text, text.slice(start)]) {
-    try { data = JSON.parse(candidate); break; } catch { /* 試下一個 */ }
+  try { data = JSON.parse(text); } catch { /* 可能是多行串流 */ }
+  if (!data || data.type !== 'result') {
+    const lines = text.split('\n');
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const l = lines[i].trim();
+      if (!l.startsWith('{')) continue;
+      try {
+        const o = JSON.parse(l);
+        if (o && (o.type === 'result' || 'total_cost_usd' in o)) { data = o; break; }
+      } catch { /* 略過壞行 */ }
+    }
   }
   if (!data) return { ok: false, error: '執行器輸出無法解析', resultText: '', costUsd: null, tokens: null, sessionId: null };
   const u = data.usage || {};
@@ -75,9 +83,10 @@ export class ClaudeCliExecutor {
   /**
    * @returns {{ done: Promise<object>, kill: () => void }}
    */
-  run(task, { workspace, budgetUsd, timeoutMs, addDirs = [], depsContext = [] }) {
+  run(task, { workspace, budgetUsd, timeoutMs, addDirs = [], depsContext = [], onActivity = () => {} }) {
     fs.mkdirSync(workspace, { recursive: true });
-    const args = ['-p', buildPrompt(task, { depsContext }), '--output-format', 'json',
+    // stream-json：一邊執行一邊回報正在用的工具（搜尋、寫檔…），最後一行是結果與實際花費
+    const args = ['-p', buildPrompt(task, { depsContext }), '--output-format', 'stream-json', '--verbose',
       '--permission-mode', 'acceptEdits', '--allowedTools', ALLOWED_TOOLS.join(','),
       '--max-budget-usd', String(Math.max(0.05, Number(budgetUsd) || 0.05)),
       '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}'];
@@ -90,7 +99,23 @@ export class ClaudeCliExecutor {
     let out = '';
     let err = '';
     let killedReason = null;
-    child.stdout.on('data', (b) => { out += b; if (out.length > 5e6) out = out.slice(-5e6); });
+    let pending = '';
+    child.stdout.on('data', (b) => {
+      out += b;
+      if (out.length > 5e6) out = out.slice(-5e6);
+      pending += b;
+      const lines = pending.split('\n');
+      pending = lines.pop();
+      for (const line of lines) {
+        if (!line.includes('"tool_use"')) continue;
+        try {
+          const o = JSON.parse(line);
+          const content = o.type === 'assistant' && o.message && Array.isArray(o.message.content) ? o.message.content : [];
+          for (const c of content) if (c && c.type === 'tool_use' && c.name) onActivity(String(c.name));
+        } catch { /* 不完整的行 */ }
+      }
+      if (pending.length > 1e6) pending = '';
+    });
     child.stderr.on('data', (b) => { err += b; if (err.length > 2e5) err = err.slice(-2e5); });
     const timer = setTimeout(() => { killedReason = `超過 ${Math.round(timeoutMs / 60000)} 分鐘未完成，已停止`; child.kill('SIGTERM'); }, timeoutMs);
     timer.unref?.();

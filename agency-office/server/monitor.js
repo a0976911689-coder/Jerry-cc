@@ -81,7 +81,10 @@ export class Monitor extends EventEmitter {
   rebuild({ events = [], scanMs } = {}) {
     const nowMs = this.now();
     const settings = getSettings(this.db);
-    const tasks = this.store.list({ limit: 5000 });
+    const tasks = this.store.list({ limit: 5000 }).map((t) => {
+      const a = t.status === 'running' ? this.scheduler.activityOf(t.id) : null;
+      return a ? { ...t, currentTool: a.tool, currentToolAt: a.at } : t;
+    });
     const dispatchable = Boolean(settings.executorEnabled && !settings.emergencyStop && this.scheduler.executorAvailable);
     const office = buildOffice(this.registry.agents, this.lastRuns, { now: nowMs, timeZone: this.config.timeZone, tasks, dispatchable });
     const problems = [...this.registry.problems, ...(this.fileErrors || []).map((e) => ({ file: e.file, reason: `紀錄檔讀取失敗：${e.reason}` }))];

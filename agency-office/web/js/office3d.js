@@ -367,7 +367,9 @@ export class Office3D {
       p.head.setColorAt(st.idx, new THREE.Color(st.skin));
       const mc = STATUS_COLORS[a.status];
       p.marker.setColorAt(st.idx, new THREE.Color(mc || '#ffffff'));
-      this.furniture.screen.setColorAt(st.idx, new THREE.Color(SCREEN_COLORS[a.status] || SCREEN_COLORS.idle));
+      st.activity = a.activity ? a.activity.id : null;
+      const screen = a.status === 'working' && st.activity === 'searching' ? '#b7f0ff' : SCREEN_COLORS[a.status] || SCREEN_COLORS.idle;
+      this.furniture.screen.setColorAt(st.idx, new THREE.Color(screen));
     }
     for (const im of [...Object.values(this.people), this.furniture.screen]) if (im.instanceColor) im.instanceColor.needsUpdate = true;
 
@@ -455,7 +457,7 @@ export class Office3D {
     this.animateLeds(t);
     if (this.followId && this.agents.has(this.followId)) {
       const st = this.agents.get(this.followId);
-      const want = new THREE.Vector3(st.pos.x, st.pos.y + 1, st.pos.z);
+      const want = this.withScreenOffset(new THREE.Vector3(st.pos.x, st.pos.y + 1, st.pos.z));
       const delta = want.clone().sub(this.controls.target).multiplyScalar(Math.min(1, dt * 4));
       this.controls.target.add(delta);
       this.camera.position.add(delta);
@@ -525,10 +527,17 @@ export class Office3D {
       if (sitting) {
         rig.position.y -= 0.07;
         P.legL.rotation.x = -Math.PI / 2; P.legR.rotation.x = -Math.PI / 2;
-        if (status === 'working') {
-          // 打字
-          P.armL.rotation.x = -1.2 + Math.sin(t * 14 + ph) * 0.1;
-          P.armR.rotation.x = -1.2 + Math.sin(t * 14 + ph + 1.7) * 0.1;
+        if (status === 'working' && st.activity === 'searching') {
+          // 搜尋資料：一手托腮、一手捲動，頭左右看螢幕
+          P.armL.rotation.set(-2.3, 0, 0.35);
+          P.armR.rotation.x = -1.15 + Math.sin(t * 4 + ph) * 0.06;
+          P.head.rotation.y = Math.sin(t * 1.4 + ph) * 0.35;
+          P.head.rotation.x = 0.05;
+        } else if (status === 'working') {
+          // 撰寫／寫程式：快速打字（還沒用工具時是思考，打字較慢）
+          const speed = st.activity === 'coding' ? 18 : 7;
+          P.armL.rotation.x = -1.2 + Math.sin(t * speed + ph) * 0.1;
+          P.armR.rotation.x = -1.2 + Math.sin(t * speed + ph + 1.7) * 0.1;
           P.head.rotation.x = 0.12 + Math.sin(t * 2 + ph) * 0.04;
         } else if (status === 'meeting') {
           P.armL.rotation.x = -1.0; P.armR.rotation.x = -1.0 + Math.max(0, Math.sin(t * 1.3 + ph)) * -0.9;
@@ -663,7 +672,7 @@ export class Office3D {
         this.labels.appendChild(el);
         this.labelEls.set(st.id, el);
       }
-      const text = `${st.data.name}・${st.data.statusLabel}`;
+      const text = `${st.data.name}・${st.data.activity && st.status === 'working' ? st.data.activity.label : st.data.statusLabel}`;
       if (el.dataset.text !== text) { el.textContent = text; el.dataset.text = text; }
       el.dataset.status = st.status;
       el.classList.toggle('sel', st.id === this.selectedId);
@@ -725,8 +734,20 @@ export class Office3D {
     const f = Math.round(st.pos.y / FLOOR_GAP) + 1;
     if (this.floor !== 0 && this.floor !== f) this.setFloor(f, { keepTarget: true });
     this.followId = follow ? id : null;
-    this.cameraGoal = new THREE.Vector3(st.pos.x, st.pos.y + 1, st.pos.z);
     if (this.camera.zoom < 2.2) { this.camera.zoom = 2.2; this.camera.updateProjectionMatrix(); }
+    this.cameraGoal = this.withScreenOffset(new THREE.Vector3(st.pos.x, st.pos.y + 1, st.pos.z));
+  }
+
+  /** 畫面左側被員工面板蓋住時，把焦點往右移，讓人物出現在看得到的地方 */
+  setScreenOffset(px) { this.screenOffsetPx = px || 0; }
+
+  withScreenOffset(v) {
+    const px = this.screenOffsetPx || 0;
+    if (!px) return v;
+    const w = this.renderer.domElement.clientWidth || 1;
+    const unitsPerPx = (this.camera.right - this.camera.left) / this.camera.zoom / w;
+    const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0).normalize();
+    return v.clone().addScaledVector(right, -px * unitsPerPx);
   }
 
   stopFollow() { this.followId = null; }

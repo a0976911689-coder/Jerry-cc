@@ -14,6 +14,16 @@ export const AGENT_STATUS = {
   idle: { label: '待命', order: 8 },
 };
 
+// 由真實的工具呼叫判斷細分活動
+export function activityOf(tool) {
+  if (!tool) return { id: 'thinking', label: '思考中' };
+  if (['WebSearch', 'WebFetch', 'Read', 'Glob', 'Grep', 'LS'].includes(tool)) return { id: 'searching', label: '搜尋資料中' };
+  if (['Write', 'Edit', 'MultiEdit', 'NotebookEdit'].includes(tool)) return { id: 'coding', label: '撰寫中' };
+  if (tool === 'Bash') return { id: 'coding', label: '執行指令中' };
+  if (tool === 'Agent' || tool === 'Task') return { id: 'delegating', label: '交辦其他代理中' };
+  return { id: 'thinking', label: '工作中' };
+}
+
 export const RUN_STATUS_LABEL = {
   running: '執行中',
   completed: '已完成',
@@ -83,6 +93,14 @@ export function buildOffice(registryAgents, runs, { now = Date.now(), timeZone =
     else if (lastOk === false) status = 'error';
     else if (lastOk === true && taipeiDay(lastEnd, timeZone) === today) status = 'done';
 
+    // 細分活動：取最近有工具紀錄的執行中工作
+    let activity = null;
+    if (status === 'working' || status === 'meeting') {
+      const cands = [...tRunning.map((t) => ({ tool: t.currentTool, at: t.currentToolAt || t.startedAt })), ...active.map((r) => ({ tool: r.currentTool, at: r.currentToolAt || r.startedAt }))];
+      cands.sort((x, y) => String(y.at || '').localeCompare(String(x.at || '')));
+      const best = cands.find((c) => c.tool) || cands[0];
+      if (best) activity = { ...activityOf(best.tool), tool: best.tool || null, at: best.at || null };
+    }
     const completed = finished.filter((r) => r.status === 'completed');
     const tokenRuns = a.runs.filter((r) => Number.isFinite(r.totalTokens));
     agents.push({
@@ -97,6 +115,7 @@ export function buildOffice(registryAgents, runs, { now = Date.now(), timeZone =
       color: a.color,
       status,
       statusLabel: AGENT_STATUS[status].label,
+      activity,
       currentTasks: [...active, ...unknown].map(pickRun),
       openTasks: myTasks.filter((t) => ['running', 'queued', 'blocked', 'pending_approval', 'paused'].includes(t.status))
         .map((t) => ({ id: t.id, title: t.title, status: t.status, statusLabel: t.statusLabel, meetingId: t.meetingId, startedAt: t.startedAt })),
@@ -133,6 +152,7 @@ function pickRun(r) {
     startedAt: r.startedAt,
     endedAt: r.endedAt,
     lastActivityAt: r.lastActivityAt,
+    currentTool: r.currentTool || null,
     totalTokens: r.totalTokens,
     durationMs: r.durationMs,
     evidence: r.evidence,

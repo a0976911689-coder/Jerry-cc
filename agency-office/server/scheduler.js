@@ -37,6 +37,9 @@ export class Scheduler {
 
   iso() { return new Date(this.now()).toISOString(); }
 
+  /** 執行中任務最近使用的工具（來自執行器串流） */
+  activityOf(taskId) { const r = this.running.get(taskId); return r && r.activity ? r.activity : null; }
+
   /** 伺服器重啟：資料庫裡還標「執行中」的任務，程序已不在，改回排隊（或失敗）。 */
   recover() {
     const stale = this.store.list({ status: ['running'] });
@@ -119,6 +122,12 @@ export class Scheduler {
     const handle = this.executor.run(this.store.get(t.id), {
       workspace, budgetUsd, timeoutMs: (Number(s.taskTimeoutMin) || 20) * 60000,
       addDirs: depsContext.map((d) => d.workspace).filter((d) => fs.existsSync(d)), depsContext,
+      onActivity: (tool) => {
+        const r = this.running.get(t.id);
+        if (!r || this.stopped) return;
+        r.activity = { tool, at: this.iso() };
+        this.store.changed('activity', { taskId: t.id, tool });
+      },
     });
     this.running.set(t.id, { kill: handle.kill, agentId: t.agentId, reservedUsd: budgetUsd });
     return handle.done.then((r) => this.finishTask(t.id, r)).catch((e) => this.finishTask(t.id, { ok: false, error: String(e && e.message) }));

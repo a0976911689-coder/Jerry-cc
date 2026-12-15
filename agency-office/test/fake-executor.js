@@ -23,6 +23,8 @@ export class FakeExecutor {
       for (const [name, content] of Object.entries(b.files || {})) fs.writeFileSync(path.join(opts.workspace, name), content);
       resolveFn({ ok: b.ok !== false, error: b.error || null, resultText: b.resultText ?? '完成', costUsd: b.costUsd ?? 0.1, tokens: 1000, sessionId: 'fake-session' });
     };
+    // 模擬執行器串流回報的工具使用（只有測試用）
+    if (opts.onActivity) for (const tool of this.tools || []) opts.onActivity(tool);
     this.pending.set(task.id, finish);
     if (!this.manual) setImmediate(() => { this.pending.delete(task.id); finish(); });
     return { done, kill: () => { killed = true; resolveFn({ ok: false, error: '被中止', killed: true }); } };

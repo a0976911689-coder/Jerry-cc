@@ -25,6 +25,11 @@ executor.manual = true;
 const origRun = executor.run.bind(executor);
 executor.run = (task, opts) => {
   const h = origRun(task, opts);
+  // 測試用：前半段回報「搜尋」，後半段回報「寫檔」
+  if (opts.onActivity) {
+    opts.onActivity('Grep');
+    setTimeout(() => opts.onActivity('Write'), delayMs / 2);
+  }
   setTimeout(() => executor.complete(task.id), delayMs);
   return h;
 };

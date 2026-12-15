@@ -143,7 +143,7 @@ function renderAgents() {
     <button class="row-item agent" type="button" data-agent="${esc(a.id)}">
       <span class="avatar ${AGENT_STATUS_CLASS[a.status]}">${esc(a.emoji || a.name.slice(0, 1))}</span>
       <span class="grow"><b>${esc(a.name)}</b><small>${esc(a.department ? a.department.name : '')}${a.openTasks.length ? `・${a.openTasks.length} 項任務` : ''}</small></span>
-      ${badge(AGENT_STATUS_CLASS[a.status], a.statusLabel)}
+      ${badge(AGENT_STATUS_CLASS[a.status], a.activity && a.status === 'working' ? `${a.statusLabel}・${a.activity.label}` : a.statusLabel)}
     </button>`).join('');
 }
 $('#agentList').addEventListener('click', (e) => {
@@ -446,6 +446,9 @@ async function openAgent(id, { focus = false, follow = false } = {}) {
   state.drawerId = id;
   if (state.office) {
     state.office.select(id);
+    // 桌面版的員工面板蓋住左側約 444px，把人物移到右邊可見區的中央
+    const stageW = $('#stage').clientWidth;
+    state.office.setScreenOffset(window.innerWidth > 820 && stageW > 700 ? 222 : 0);
     if (focus) state.office.focusAgent(id, { follow });
   }
   await renderDrawer();
@@ -468,7 +471,7 @@ async function renderDrawer() {
       <div class="grow"><h2>${esc(a.name)}</h2><small>${esc(a.title || '')} ${esc(a.department ? a.department.name : '')}</small></div>
       <button class="btn ghost" type="button" id="drawerClose" aria-label="關閉">✕</button>
     </div>
-    <p>${badge(AGENT_STATUS_CLASS[a.status], a.statusLabel)} ${a.source === 'registered' ? '' : badge('s-offline', a.source === 'built-in' ? '內建代理' : '未登記')}</p>
+    <p>${badge(AGENT_STATUS_CLASS[a.status], a.statusLabel)}${a.activity ? ` ${badge('s-working', a.activity.label)}${a.activity.tool ? `<small class="hint">（最近使用 ${esc(a.activity.tool)}）</small>` : ''}` : ''} ${a.source === 'registered' ? '' : badge('s-offline', a.source === 'built-in' ? '內建代理' : '未登記')}</p>
     <p class="desc">${esc(a.description || '')}</p>
     <div class="actions wrap">
       <button class="btn sm primary" type="button" data-agent-act="assign">派工</button>
@@ -501,7 +504,7 @@ async function renderDrawer() {
 function closeDrawer() {
   state.drawerId = null;
   $('#drawer').hidden = true;
-  if (state.office) { state.office.select(null); state.office.stopFollow(); }
+  if (state.office) { state.office.select(null); state.office.stopFollow(); state.office.setScreenOffset(0); }
   $('#followBar').hidden = true;
 }
 
