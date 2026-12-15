@@ -45,6 +45,7 @@ export class Scheduler {
     const stale = this.store.list({ status: ['running'] });
     for (const t of stale) {
       if (this.running.has(t.id)) continue;
+      this.chargeUnknownCost(t.id, Number(getSettings(this.db).taskBudgetUsd) || 0, '伺服器重啟時任務中斷');
       if (t.attempts >= t.maxAttempts) {
         this.store.setStatus(t.id, 'failed', { finishedAt: this.iso(), lastError: '伺服器重啟時任務中斷，且已達重試上限' });
         this.store.notify('error', `任務 #${t.id} 失敗`, '伺服器重啟時中斷，已達重試上限', { taskId: t.id, agentId: t.agentId });
@@ -133,11 +134,26 @@ export class Scheduler {
     return handle.done.then((r) => this.finishTask(t.id, r)).catch((e) => this.finishTask(t.id, { ok: false, error: String(e && e.message) }));
   }
 
+  // 執行被中斷（逾時、緊急停止、伺服器重啟）時，執行器拿不到實際花費。
+  // 為了不讓預算少算，保守地把這次的預算上限當成已花費，並在紀錄寫明是估計值。
+  chargeUnknownCost(id, reservedUsd, why) {
+    const t = this.store.get(id);
+    if (!t || !(reservedUsd > 0)) return;
+    this.db.prepare('UPDATE tasks SET cost_usd = COALESCE(cost_usd, 0) + ?, updated_at = ? WHERE id = ?').run(reservedUsd, this.iso(), id);
+    this.store.log(id, 'cost_estimate', `${why}，實際花費無法取得；保守以本次預算上限 US$${reservedUsd.toFixed(2)} 計入（估計值）`);
+  }
+
   finishTask(id, r) {
     if (this.stopped) return; // 伺服器關閉中，交給下次啟動的 recover() 處理
+    const reservedUsd = this.running.get(id)?.reservedUsd || 0;
     this.running.delete(id);
     const t = this.store.get(id);
     if (!t || t.status !== 'running') return; // 已被緊急停止等改變
+    if (r.costUsd == null && r.ranExecutor !== false) {
+      this.chargeUnknownCost(id, reservedUsd, r.killed ? '任務被中止' : '執行器沒有回報花費');
+      r = { ...r, costUsd: null };
+      Object.assign(t, this.store.get(id));
+    }
     const finishedAt = this.iso();
     const workspace = this.store.workspaceFor(id);
     if (r.resultText) {
@@ -171,6 +187,7 @@ export class Scheduler {
       for (const [id, r] of this.running) {
         r.kill('緊急停止');
         this.running.delete(id);
+        this.chargeUnknownCost(id, r.reservedUsd, '緊急停止中止執行');
         this.store.setStatus(id, 'paused', { statusBeforePause: 'queued', lastError: '老闆按下緊急停止，任務已中止' });
       }
       this.store.notify('error', '已啟動緊急停止', '所有執行中的任務已中止，新任務不會派發。');

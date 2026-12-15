@@ -121,7 +121,7 @@ export class ClaudeCliExecutor {
     timer.unref?.();
 
     const done = new Promise((resolve) => {
-      child.on('error', (e) => { clearTimeout(timer); resolve({ ok: false, error: `無法啟動執行器：${e.message}`, resultText: '', costUsd: null, tokens: null, sessionId: null }); });
+      child.on('error', (e) => { clearTimeout(timer); resolve({ ok: false, error: `無法啟動執行器：${e.message}`, resultText: "", costUsd: null, tokens: null, sessionId: null, ranExecutor: false }); });
       child.on('close', (code) => {
         clearTimeout(timer);
         if (killedReason) return resolve({ ok: false, error: killedReason, resultText: '', costUsd: null, tokens: null, sessionId: null, killed: true });

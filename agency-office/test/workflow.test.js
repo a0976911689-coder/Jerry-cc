@@ -12,6 +12,7 @@ import { buildPerformance } from '../server/report.js';
 import { tmpDir, writeAgents, NOW } from './helpers.js';
 import { FakeExecutor } from './fake-executor.js';
 
+const monitor_events = (store, id) => store.db.prepare('SELECT type, message FROM task_events WHERE task_id = ?').all(id);
 const sleep = (ms = 15) => new Promise((r) => setTimeout(r, ms));
 const monitors = [];
 
@@ -130,9 +131,14 @@ test('緊急停止：中止執行中的任務，解除前不派發', async () =>
   const t = store.create({ title: '長任務', agentId: 'Frontend Developer' });
   await tick();
   assert.equal(store.get(t.id).status, 'running');
+  const reserved = executor.calls[0].opts.budgetUsd;
   scheduler.emergencyStop(true);
   await sleep();
   assert.equal(store.get(t.id).status, 'paused');
+  // 被中止拿不到實際花費：保守以預算上限計入，並在紀錄寫明是估計值
+  assert.equal(store.get(t.id).costUsd, reserved);
+  assert.ok(scheduler.budgetState().spentTodayUsd >= reserved);
+  assert.ok(monitor_events(store, t.id).some((e) => e.type === 'cost_estimate' && /估計值/.test(e.message)));
   const t2 = store.create({ title: '新任務', agentId: 'Content Creator' });
   await tick();
   assert.equal(store.get(t2.id).status, 'queued', '緊急停止時不派發');
