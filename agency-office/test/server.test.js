@@ -31,9 +31,11 @@ test('API：總覽與員工詳情', async () => {
   assert.equal(miss.status, 404);
 });
 
-test('API：唯讀，拒絕寫入', async () => {
+test('API：寫入需要 X-Agency-Request 標頭（防跨站），不支援的方法回 405', async () => {
   const r = await fetch(base + '/api/agents', { method: 'POST' });
-  assert.equal(r.status, 405);
+  assert.equal(r.status, 403);
+  const d = await fetch(base + '/api/agents', { method: 'DELETE' });
+  assert.equal(d.status, 405);
 });
 
 test('錯誤編碼回 400、不當機；陌生 Host 回 403', async () => {

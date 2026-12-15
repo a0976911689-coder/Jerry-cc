@@ -41,14 +41,150 @@ CREATE TABLE IF NOT EXISTS scans (
   problems INTEGER NOT NULL,
   duration_ms INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS tasks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL,
+  instructions TEXT NOT NULL DEFAULT '',
+  acceptance TEXT NOT NULL DEFAULT '',
+  agent_id TEXT NOT NULL,
+  status TEXT NOT NULL,
+  priority INTEGER NOT NULL DEFAULT 2,
+  source TEXT NOT NULL DEFAULT 'boss',
+  meeting_id INTEGER,
+  meeting_phase INTEGER,
+  schedule_id INTEGER,
+  requires_approval INTEGER NOT NULL DEFAULT 0,
+  approved_at TEXT,
+  due_at TEXT,
+  not_before TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  started_at TEXT,
+  finished_at TEXT,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  max_attempts INTEGER NOT NULL DEFAULT 2,
+  rework_count INTEGER NOT NULL DEFAULT 0,
+  last_error TEXT,
+  result_text TEXT,
+  cost_usd REAL,
+  tokens INTEGER,
+  session_id TEXT,
+  workspace TEXT,
+  review_status TEXT,
+  review_note TEXT,
+  reviewed_at TEXT,
+  status_before_pause TEXT
+);
+CREATE INDEX IF NOT EXISTS tasks_status ON tasks(status);
+CREATE INDEX IF NOT EXISTS tasks_agent ON tasks(agent_id);
+CREATE TABLE IF NOT EXISTS task_deps (
+  task_id INTEGER NOT NULL,
+  depends_on INTEGER NOT NULL,
+  PRIMARY KEY (task_id, depends_on)
+);
+CREATE TABLE IF NOT EXISTS task_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  task_id INTEGER NOT NULL,
+  at TEXT NOT NULL,
+  type TEXT NOT NULL,
+  message TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS task_events_task ON task_events(task_id);
+CREATE TABLE IF NOT EXISTS deliverables (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  task_id INTEGER NOT NULL,
+  rel_path TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  sha256 TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  UNIQUE (task_id, rel_path, sha256)
+);
+CREATE TABLE IF NOT EXISTS schedules (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL,
+  agent_id TEXT NOT NULL,
+  instructions TEXT NOT NULL DEFAULT '',
+  acceptance TEXT NOT NULL DEFAULT '',
+  kind TEXT NOT NULL,
+  every_minutes INTEGER,
+  at_time TEXT,
+  trigger_agent_id TEXT,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  requires_approval INTEGER NOT NULL DEFAULT 0,
+  next_run_at TEXT,
+  last_run_at TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS meetings (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL,
+  topic TEXT NOT NULL,
+  participants TEXT NOT NULL,
+  director_id TEXT NOT NULL,
+  status TEXT NOT NULL,
+  phase INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  finished_at TEXT,
+  decision TEXT,
+  plan TEXT,
+  error TEXT
+);
+CREATE TABLE IF NOT EXISTS notifications (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  at TEXT NOT NULL,
+  level TEXT NOT NULL,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL DEFAULT '',
+  task_id INTEGER,
+  agent_id TEXT,
+  read INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS boss_actions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  at TEXT NOT NULL,
+  action TEXT NOT NULL,
+  agent_id TEXT,
+  task_id INTEGER,
+  note TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
 `;
+
+export const DEFAULT_SETTINGS = {
+  dailyBudgetUsd: 10,     // 每天最多花多少（美元）
+  taskBudgetUsd: 2,       // 單一任務上限
+  concurrency: 2,         // 同時執行幾個任務
+  executorEnabled: true,  // 是否允許實際呼叫子代理
+  emergencyStop: false,   // 緊急停止
+  autoApproveSystemTasks: false, // 系統自動產生的任務是否免批准
+  taskTimeoutMin: 20,
+  lastVisitAt: null,
+  previousVisitAt: null,
+};
 
 export function openDb(dbPath) {
   if (dbPath !== ':memory:') fs.mkdirSync(path.dirname(dbPath), { recursive: true });
   const db = new DatabaseSync(dbPath);
   db.exec('PRAGMA journal_mode = WAL;');
+  db.exec('PRAGMA busy_timeout = 3000;');
   db.exec(SCHEMA);
   return db;
+}
+
+export function tx(db, fn) {
+  db.exec('BEGIN');
+  try {
+    const r = fn();
+    db.exec('COMMIT');
+    return r;
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
 }
 
 /** 寫入（或更新）runs；狀態有變化時記一筆 event。回傳新增的事件。 */
@@ -62,8 +198,7 @@ export function upsertRuns(db, runs, nowIso = new Date().toISOString()) {
       model=excluded.model, evidence=excluded.evidence, updated_at=excluded.updated_at`);
   const ev = db.prepare('INSERT INTO events (at, tool_use_id, agent_type, from_status, to_status) VALUES (?,?,?,?,?)');
   const events = [];
-  db.exec('BEGIN');
-  try {
+  tx(db, () => {
     for (const r of runs) {
       const prev = get.get(r.toolUseId);
       const n = (v) => (v === undefined ? null : v);
@@ -75,11 +210,7 @@ export function upsertRuns(db, runs, nowIso = new Date().toISOString()) {
         events.push(e);
       }
     }
-    db.exec('COMMIT');
-  } catch (err) {
-    db.exec('ROLLBACK');
-    throw err;
-  }
+  });
   return events;
 }
 
@@ -93,6 +224,19 @@ export function recentEvents(db, limit = 50) {
 }
 
 export function countRows(db, table) {
-  if (!['runs', 'events', 'scans'].includes(table)) throw new Error('bad table');
+  if (!['runs', 'events', 'scans', 'tasks', 'task_events', 'deliverables', 'notifications', 'meetings', 'schedules', 'boss_actions'].includes(table)) throw new Error('bad table');
   return db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n;
+}
+
+export function getSettings(db) {
+  const out = { ...DEFAULT_SETTINGS };
+  for (const row of db.prepare('SELECT key, value FROM settings').all()) {
+    try { out[row.key] = JSON.parse(row.value); } catch { /* 略過壞值 */ }
+  }
+  return out;
+}
+
+export function setSetting(db, key, value) {
+  if (!(key in DEFAULT_SETTINGS)) throw new Error(`未知設定：${key}`);
+  db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, JSON.stringify(value));
 }

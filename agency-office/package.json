@@ -4,10 +4,15 @@
   "private": true,
   "type": "module",
   "description": "AI Agency Office：AI 子代理虛擬公司營運管理系統",
-  "engines": { "node": ">=22.13" },
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
     "start": "node --no-warnings server/index.js",
     "scan": "node --no-warnings server/cli-scan.js",
     "test": "node --no-warnings --test test/*.test.js"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
   }
 }

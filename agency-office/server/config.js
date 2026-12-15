@@ -22,5 +22,12 @@ export function loadConfig(env = process.env) {
     scanIntervalMs: Number(env.AGENCY_SCAN_MS || 5000),
     // 執行中的任務超過這段時間沒有任何活動，就改標「狀態未知」，不假裝它還在工作。
     staleAfterMs: Number(env.AGENCY_STALE_MS || 15 * 60 * 1000),
+    // 每位員工的任務工作區（交付物放這裡）
+    workspacesDir: env.AGENCY_WORKSPACES || path.join(APP_ROOT, '.data', 'workspaces'),
+    tickMs: Number(env.AGENCY_TICK_MS || 3000),
+    // 執行器：claude（預設，真的呼叫子代理，會產生 API 花費）或 none（只排程不執行）
+    executor: env.AGENCY_EXECUTOR || 'claude',
+    executorBin: env.AGENCY_CLAUDE_BIN || 'claude',
+    executorModel: env.AGENCY_EXECUTOR_MODEL || null,
   };
 }

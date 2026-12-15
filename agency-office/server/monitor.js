@@ -1,27 +1,61 @@
-// 狀態監控：定時掃描名冊與執行紀錄，寫入資料庫，並通知訂閱者。
+// 公司營運核心：整合名冊、對話紀錄、任務、會議、排程，產生即時快照並通知前端。
 import { EventEmitter } from 'node:events';
-import { loadRegistry, listDepartments } from './registry.js';
+import path from 'node:path';
+import { loadRegistry, listDepartments, BUILT_IN_AGENTS } from './registry.js';
 import { scanRuns } from './transcripts.js';
 import { buildOffice } from './status.js';
-import { openDb, upsertRuns, recordScan, recentEvents } from './db.js';
+import { openDb, upsertRuns, recordScan, recentEvents, getSettings } from './db.js';
+import { TaskStore } from './tasks.js';
+import { Scheduler } from './scheduler.js';
+import { MeetingService } from './meetings.js';
 
 export class Monitor extends EventEmitter {
-  constructor(config, { now = () => Date.now() } = {}) {
+  /**
+   * @param {object} config
+   * @param {{now?: () => number, executor?: object|null, startScheduler?: boolean}} opts
+   */
+  constructor(config, { now = () => Date.now(), executor = null } = {}) {
     super();
     this.config = config;
     this.now = now;
     this.db = openDb(config.dbPath);
     this.snapshot = null;
     this.timer = null;
-    this.parseCache = new Map();   // 紀錄檔解析快取（只讀新增內容）
-    this.runSig = new Map();       // 每筆 run 上次寫入的內容，沒變就不重寫
+    this.parseCache = new Map();
+    this.runSig = new Map();
     this.lastScanLogMs = 0;
+    this.lastRuns = [];
+    this.registry = loadRegistry(config.agentsDir);
+
+    this.store = new TaskStore(this.db, {
+      now, workspacesDir: config.workspacesDir || path.join(path.dirname(config.dbPath), 'workspaces'),
+      agentExists: (id) => this.agentExists(id),
+    });
+    this.scheduler = new Scheduler({ db: this.db, store: this.store, executor, now, tickMs: config.tickMs || 3000 });
+    const ids = new Set(this.registry.agents.map((a) => a.id));
+    this.meetings = new MeetingService({
+      db: this.db, store: this.store, now, agentExists: (id) => this.agentExists(id),
+      defaultDirector: ['Software Architect', 'Agents Orchestrator'].find((n) => ids.has(n)) || null,
+    });
+
+    let pending = null;
+    this.store.onChange((kind, payload) => {
+      if (kind === 'notification') this.emit('notification', payload);
+      if (pending) return;
+      pending = setTimeout(() => { pending = null; this.rebuild(); }, 200);
+      pending.unref?.();
+    });
   }
 
+  agentExists(id) {
+    return this.registry.agents.some((a) => a.id === id) || Object.prototype.hasOwnProperty.call(BUILT_IN_AGENTS, id);
+  }
+
+  /** 完整掃描（含對話紀錄），定時執行 */
   scan() {
     const t0 = Date.now();
     const nowMs = this.now();
-    const registry = loadRegistry(this.config.agentsDir);
+    this.registry = loadRegistry(this.config.agentsDir);
     const { runs, fileErrors, transcriptCount } = scanRuns(this.config.projectsDir, { now: nowMs, staleAfterMs: this.config.staleAfterMs, cache: this.parseCache });
     const nowIso = new Date(nowMs).toISOString();
     const changed = runs.filter((r) => {
@@ -31,38 +65,62 @@ export class Monitor extends EventEmitter {
       return true;
     });
     const events = changed.length ? upsertRuns(this.db, changed, nowIso) : [];
-    const office = buildOffice(registry.agents, runs, { now: nowMs, timeZone: this.config.timeZone });
-    const problems = [...registry.problems, ...fileErrors.map((e) => ({ file: e.file, reason: `紀錄檔讀取失敗：${e.reason}` }))];
-    const durationMs = Date.now() - t0;
-    // 掃描紀錄：有變化才記，沒變化最多 10 分鐘記一次，避免資料表無限膨脹。
+    this.lastRuns = runs;
+    this.fileErrors = fileErrors;
+    this.transcriptCount = transcriptCount;
+    const snap = this.rebuild({ events, scanMs: Date.now() - t0 });
     if (events.length || nowMs - this.lastScanLogMs >= 10 * 60 * 1000) {
-      recordScan(this.db, { at: nowIso, agents: office.agents.length, runs: runs.length, transcripts: transcriptCount, problems: problems.length, durationMs });
+      recordScan(this.db, { at: nowIso, agents: snap.agents.length, runs: runs.length, transcripts: transcriptCount, problems: snap.problems.length, durationMs: Date.now() - t0 });
       this.lastScanLogMs = nowMs;
     }
+    return snap;
+  }
 
+  /** 只重算快照（任務變動時呼叫，不重讀紀錄檔） */
+  rebuild({ events = [], scanMs } = {}) {
+    const nowMs = this.now();
+    const settings = getSettings(this.db);
+    const tasks = this.store.list({ limit: 5000 });
+    const dispatchable = Boolean(settings.executorEnabled && !settings.emergencyStop && this.scheduler.executorAvailable);
+    const office = buildOffice(this.registry.agents, this.lastRuns, { now: nowMs, timeZone: this.config.timeZone, tasks, dispatchable });
+    const problems = [...this.registry.problems, ...(this.fileErrors || []).map((e) => ({ file: e.file, reason: `紀錄檔讀取失敗：${e.reason}` }))];
+    const unread = this.db.prepare('SELECT COUNT(*) AS n FROM notifications WHERE read = 0').get().n;
     this.snapshot = {
-      generatedAt: nowIso,
+      generatedAt: new Date(nowMs).toISOString(),
       today: office.today,
       timeZone: this.config.timeZone,
-      summary: office.summary,
+      summary: { ...office.summary, unreadNotifications: unread },
       departments: listDepartments(),
       agents: office.agents,
-      runs: runs.slice().reverse().slice(0, 200),
+      runs: this.lastRuns.slice().reverse().slice(0, 200),
+      tasks: tasks.slice(0, 300),
+      meetings: this.meetings.list().slice(0, 30),
       events: recentEvents(this.db, 50),
       problems,
+      system: {
+        executor: this.scheduler.executor ? this.scheduler.executor.name : null,
+        executorAvailable: this.scheduler.executorAvailable,
+        executorEnabled: settings.executorEnabled,
+        emergencyStop: settings.emergencyStop,
+        dispatchable,
+        concurrency: settings.concurrency,
+        runningNow: this.scheduler.running.size,
+        budget: this.scheduler.budgetState(),
+      },
       sources: {
         agentsDir: this.config.agentsDir,
         projectsDir: this.config.projectsDir,
-        transcripts: transcriptCount,
-        scanMs: durationMs,
+        transcripts: this.transcriptCount || 0,
+        scanMs: scanMs ?? (this.snapshot && this.snapshot.sources.scanMs) ?? 0,
       },
     };
     this.emit('snapshot', this.snapshot, events);
     return this.snapshot;
   }
 
-  start() {
+  start({ scheduler = true } = {}) {
     this.scan();
+    if (scheduler) this.scheduler.start();
     this.timer = setInterval(() => {
       try { this.scan(); } catch (err) { this.emit('scan-error', err); }
     }, this.config.scanIntervalMs);
@@ -73,6 +131,8 @@ export class Monitor extends EventEmitter {
   stop() {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
+    this.scheduler.stop();
+    for (const r of this.scheduler.running.values()) r.kill('伺服器關閉');
     this.db.close();
   }
 }

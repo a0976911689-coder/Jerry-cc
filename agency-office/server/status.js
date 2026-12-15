@@ -4,10 +4,14 @@ import { builtInAgent } from './registry.js';
 
 export const AGENT_STATUS = {
   working: { label: '執行中', order: 0 },
-  unknown: { label: '狀態未知', order: 1 },
-  error: { label: '異常', order: 2 },
-  done: { label: '今日已交付', order: 3 },
-  idle: { label: '待命', order: 4 },
+  meeting: { label: '開會中', order: 1 },
+  waiting_approval: { label: '等待批准', order: 2 },
+  waiting: { label: '等待其他代理', order: 3 },
+  offline: { label: '未啟動', order: 4 },
+  unknown: { label: '狀態未知', order: 5 },
+  error: { label: '異常', order: 6 },
+  done: { label: '今日已交付', order: 7 },
+  idle: { label: '待命', order: 8 },
 };
 
 export const RUN_STATUS_LABEL = {
@@ -25,13 +29,24 @@ export function taipeiDay(input, timeZone = 'Asia/Taipei') {
   return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
 }
 
-export function buildOffice(registryAgents, runs, { now = Date.now(), timeZone = 'Asia/Taipei' } = {}) {
+/**
+ * @param {object[]} registryAgents
+ * @param {object[]} runs  對話紀錄中的派工
+ * @param {{tasks?: object[], dispatchable?: boolean}} opts  tasks：任務系統的任務；dispatchable：執行器能否派工
+ */
+export function buildOffice(registryAgents, runs, { now = Date.now(), timeZone = 'Asia/Taipei', tasks = [], dispatchable = true } = {}) {
   const today = taipeiDay(new Date(now), timeZone);
   const byId = new Map(registryAgents.map((a) => [a.id, { ...a, runs: [] }]));
 
   for (const r of runs) {
     if (!byId.has(r.agentType)) byId.set(r.agentType, { ...builtInAgent(r.agentType), runs: [] });
     byId.get(r.agentType).runs.push(r);
+  }
+  const tasksBy = new Map();
+  for (const t of tasks) {
+    if (!byId.has(t.agentId)) byId.set(t.agentId, { ...builtInAgent(t.agentId), runs: [] });
+    if (!tasksBy.has(t.agentId)) tasksBy.set(t.agentId, []);
+    tasksBy.get(t.agentId).push(t);
   }
 
   const agents = [];
@@ -44,11 +59,26 @@ export function buildOffice(registryAgents, runs, { now = Date.now(), timeZone =
     const unknown = runsSorted.filter((r) => r.status === 'unknown' &&
       (!latestFinished || String(r.startedAt) > String(latestFinished.startedAt)));
 
+    const myTasks = tasksBy.get(a.id) || [];
+    const tRunning = myTasks.filter((t) => t.status === 'running');
+    const tFinished = myTasks.filter((t) => ['review', 'accepted', 'failed'].includes(t.status) && t.finishedAt)
+      .sort((x, y) => String(y.finishedAt).localeCompare(String(x.finishedAt)));
+    // 最近一次結案：對話派工與任務系統取比較新的那一筆
+    const lastRunEnd = latestFinished ? (latestFinished.endedAt || latestFinished.startedAt) : null;
+    const lastTask = tFinished[0] || null;
+    const useTask = lastTask && (!lastRunEnd || String(lastTask.finishedAt) > String(lastRunEnd));
+    const lastOk = useTask ? lastTask.status !== 'failed' : latestFinished ? latestFinished.status === 'completed' : null;
+    const lastEnd = useTask ? lastTask.finishedAt : lastRunEnd;
+
     let status = 'idle';
-    if (active.length) status = 'working';
+    if (tRunning.some((t) => t.meetingId)) status = 'meeting';
+    else if (active.length || tRunning.length) status = 'working';
+    else if (myTasks.some((t) => t.status === 'pending_approval')) status = 'waiting_approval';
+    else if (myTasks.some((t) => t.status === 'blocked')) status = 'waiting';
+    else if (!dispatchable && myTasks.some((t) => t.status === 'queued')) status = 'offline';
     else if (unknown.length) status = 'unknown';
-    else if (latestFinished && latestFinished.status !== 'completed') status = 'error';
-    else if (latestFinished && taipeiDay(latestFinished.endedAt || latestFinished.startedAt, timeZone) === today) status = 'done';
+    else if (lastOk === false) status = 'error';
+    else if (lastOk === true && taipeiDay(lastEnd, timeZone) === today) status = 'done';
 
     const completed = finished.filter((r) => r.status === 'completed');
     const tokenRuns = a.runs.filter((r) => Number.isFinite(r.totalTokens));
@@ -65,6 +95,8 @@ export function buildOffice(registryAgents, runs, { now = Date.now(), timeZone =
       status,
       statusLabel: AGENT_STATUS[status].label,
       currentTasks: [...active, ...unknown].map(pickRun),
+      openTasks: myTasks.filter((t) => ['running', 'queued', 'blocked', 'pending_approval', 'paused'].includes(t.status))
+        .map((t) => ({ id: t.id, title: t.title, status: t.status, statusLabel: t.statusLabel, meetingId: t.meetingId, startedAt: t.startedAt })),
       lastRun: runsSorted[0] ? pickRun(runsSorted[0]) : null,
       stats: {
         totalRuns: a.runs.length,
@@ -75,12 +107,18 @@ export function buildOffice(registryAgents, runs, { now = Date.now(), timeZone =
         totalTokens: tokenRuns.length ? tokenRuns.reduce((s, r) => s + r.totalTokens, 0) : null,
         tokenRunsCovered: tokenRuns.length,
       },
-      everAssigned: a.runs.length > 0,
+      taskStats: {
+        total: myTasks.length,
+        delivered: myTasks.filter((t) => t.status === 'review' || t.status === 'accepted').length,
+        failed: myTasks.filter((t) => t.status === 'failed').length,
+        costUsd: myTasks.some((t) => Number.isFinite(t.costUsd)) ? myTasks.reduce((s2, t) => s2 + (t.costUsd || 0), 0) : null,
+      },
+      everAssigned: a.runs.length > 0 || myTasks.length > 0,
     });
   }
 
   agents.sort((x, y) => AGENT_STATUS[x.status].order - AGENT_STATUS[y.status].order || x.name.localeCompare(y.name));
-  return { agents, summary: summarize(agents, runs, today, timeZone), today };
+  return { agents, summary: summarize(agents, runs, today, timeZone, tasks, now), today };
 }
 
 function pickRun(r) {
@@ -98,11 +136,15 @@ function pickRun(r) {
   };
 }
 
-export function summarize(agents, runs, today, timeZone = 'Asia/Taipei') {
+export function summarize(agents, runs, today, timeZone = 'Asia/Taipei', tasks = [], now = Date.now()) {
   const count = (s) => agents.filter((a) => a.status === s).length;
   const runsToday = runs.filter((r) => taipeiDay(r.startedAt, timeZone) === today);
   const finishedToday = runs.filter((r) => r.endedAt && taipeiDay(r.endedAt, timeZone) === today);
   const tokenToday = finishedToday.filter((r) => Number.isFinite(r.totalTokens));
+  const dayOf = (iso) => (iso ? taipeiDay(iso, timeZone) : null);
+  const tasksDoneToday = tasks.filter((t) => (t.status === 'review' || t.status === 'accepted') && dayOf(t.finishedAt) === today);
+  const tasksCostToday = tasks.filter((t) => Number.isFinite(t.costUsd) && dayOf(t.finishedAt || t.updatedAt) === today);
+  const activeTasks = tasks.filter((t) => t.status !== 'cancelled');
   return {
     totalAgents: agents.length,
     registeredAgents: agents.filter((a) => a.source === 'registered').length,
@@ -113,15 +155,23 @@ export function summarize(agents, runs, today, timeZone = 'Asia/Taipei') {
     doneToday: count('done'),
     neverAssigned: agents.filter((a) => !a.everAssigned).length,
     // Phase 1 尚無資料來源的欄位，明確回傳 null，前端顯示「尚未串接」。
-    offline: null,
-    waitingApproval: null,
+    offline: count('offline'),
+    meeting: count('meeting'),
+    waiting: count('waiting'),
+    waitingApproval: count('waiting_approval'),
     runsStartedToday: runsToday.length,
-    completedToday: finishedToday.filter((r) => r.status === 'completed').length,
-    failedToday: finishedToday.filter((r) => r.status === 'failed' || r.status === 'interrupted').length,
-    inProgress: runs.filter((r) => r.status === 'running').length,
+    completedToday: finishedToday.filter((r) => r.status === 'completed').length + tasksDoneToday.length,
+    failedToday: finishedToday.filter((r) => r.status === 'failed' || r.status === 'interrupted').length + tasks.filter((t) => t.status === 'failed' && dayOf(t.finishedAt) === today).length,
+    inProgress: runs.filter((r) => r.status === 'running').length + tasks.filter((t) => t.status === 'running').length,
+    queuedTasks: tasks.filter((t) => ['queued', 'blocked'].includes(t.status)).length,
+    delayedTasks: tasks.filter((t) => t.dueAt && ['pending_approval', 'blocked', 'queued', 'running', 'paused'].includes(t.status) && Date.parse(t.dueAt) < now).length,
+    deliveredToday: tasksDoneToday.length,
+    bossDecisions: tasks.filter((t) => t.status === 'pending_approval' || t.status === 'review').length,
+    projectCompletion: activeTasks.length ? Math.round((activeTasks.filter((t) => t.status === 'review' || t.status === 'accepted').length / activeTasks.length) * 1000) / 10 : null,
     unknownRuns: runs.filter((r) => r.status === 'unknown').length,
     totalRuns: runs.length,
-    tokensToday: tokenToday.length ? tokenToday.reduce((s, r) => s + r.totalTokens, 0) : null,
-    costToday: null,
+    tokensToday: tokenToday.length || tasksCostToday.length ? tokenToday.reduce((s, r) => s + r.totalTokens, 0) + tasksCostToday.reduce((s, t) => s + (t.tokens || 0), 0) : null,
+    // 成本只有任務系統的執行器有真實金額；對話派工沒有金額紀錄，不估算。
+    costToday: tasksCostToday.length ? Math.round(tasksCostToday.reduce((s, t) => s + t.costUsd, 0) * 100) / 100 : null,
   };
 }

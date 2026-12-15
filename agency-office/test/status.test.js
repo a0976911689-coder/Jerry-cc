@@ -36,8 +36,8 @@ test('總覽數字', () => {
   assert.equal(s.completedToday, 1);
   assert.equal(s.failedToday, 1);
   assert.equal(s.tokensToday, 1200);
-  assert.equal(s.offline, null);
-  assert.equal(s.waitingApproval, null);
+  assert.equal(s.offline, 0);
+  assert.equal(s.waitingApproval, 0);
   assert.equal(s.costToday, null);
 });
 
