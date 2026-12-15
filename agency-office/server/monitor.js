@@ -38,12 +38,13 @@ export class Monitor extends EventEmitter {
       defaultDirector: ['Software Architect', 'Agents Orchestrator'].find((n) => ids.has(n)) || null,
     });
 
-    let pending = null;
+    this.pendingRebuild = null;
     this.store.onChange((kind, payload) => {
+      if (this.closed) return;
       if (kind === 'notification') this.emit('notification', payload);
-      if (pending) return;
-      pending = setTimeout(() => { pending = null; this.rebuild(); }, 200);
-      pending.unref?.();
+      if (this.pendingRebuild) return;
+      this.pendingRebuild = setTimeout(() => { this.pendingRebuild = null; if (!this.closed) this.rebuild(); }, 200);
+      this.pendingRebuild.unref?.();
     });
   }
 
@@ -129,6 +130,9 @@ export class Monitor extends EventEmitter {
   }
 
   stop() {
+    if (this.closed) return;
+    this.closed = true;
+    if (this.pendingRebuild) clearTimeout(this.pendingRebuild);
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
     this.scheduler.stop();
