@@ -1,0 +1,68 @@
+{
+  "generatedAt": "2026-12-15T14:05:56.915Z",
+  "today": "2026-12-15",
+  "summary": {
+    "totalAgents": 284,
+    "registeredAgents": 282,
+    "working": 0,
+    "idle": 283,
+    "unknown": 0,
+    "error": 0,
+    "doneToday": 1,
+    "neverAssigned": 281,
+    "offline": null,
+    "waitingApproval": null,
+    "runsStartedToday": 1,
+    "completedToday": 1,
+    "failedToday": 0,
+    "inProgress": 0,
+    "unknownRuns": 0,
+    "totalRuns": 49,
+    "tokensToday": null,
+    "costToday": null
+  },
+  "agentsByDepartment": {
+    "工程研發部門": 92,
+    "數據分析部門": 26,
+    "品質測試中心": 9,
+    "行銷企劃部門": 55,
+    "專業顧問部門": 47,
+    "專案管理中心": 14,
+    "客戶服務部門": 18,
+    "伺服器及系統監控中心": 13,
+    "設計美術部門": 10
+  },
+  "agentsWithRuns": [
+    {
+      "id": "Code Reviewer",
+      "source": "registered",
+      "status": "今日已交付",
+      "runs": 1,
+      "completed": 1,
+      "tokens": null
+    },
+    {
+      "id": "general-purpose",
+      "source": "built-in",
+      "status": "待命",
+      "runs": 47,
+      "completed": 45,
+      "tokens": 1291260
+    },
+    {
+      "id": "web-fetch",
+      "source": "built-in",
+      "status": "待命",
+      "runs": 1,
+      "completed": 1,
+      "tokens": 7648
+    }
+  ],
+  "problems": [],
+  "sources": {
+    "agentsDir": "/home/user/Jerry-cc/.claude/agents",
+    "projectsDir": "/root/.claude/projects",
+    "transcripts": 6,
+    "scanMs": 335
+  }
+}
