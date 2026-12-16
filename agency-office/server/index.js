@@ -24,6 +24,8 @@ if (config.legacyWorkspacesDir !== config.workspacesDir && fs.existsSync(config.
     fs.cpSync(`${config.legacyWorkspacesDir}/${name}`, to, { recursive: true, verbatimSymlinks: true });
     console.log(`已搬移舊工作區：${name}`);
   }
+  // 舊位置的資料只保留給自己讀，避免同機其他使用者看到（確認新位置無誤後可自行刪除）
+  try { fs.chmodSync(config.legacyWorkspacesDir, 0o700); } catch { /* 不支援 */ }
 }
 
 const agentDef = (id) => {

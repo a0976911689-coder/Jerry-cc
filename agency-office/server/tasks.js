@@ -8,6 +8,9 @@ export const DEPS_DIR = '_前置成果';
 const TEXT_LIMIT = 20000;
 const MAX_DELIVERABLE_FILES = 200;
 const MAX_DELIVERABLE_BYTES = 20 * 1024 * 1024;
+const MAX_TASK_BYTES = 100 * 1024 * 1024;
+// Claude Code 會自動載入成指令的檔名：不列為交付物、不複製給下游、執行前清掉
+export const INSTRUCTION_FILES = new Set(['CLAUDE.md', 'CLAUDE.local.md', 'AGENTS.md']);
 
 /**
  * 只讀「base 資料夾裡的一般檔案」：解析捷徑後仍要在 base 裡面，本身不能是捷徑，大小有上限。
@@ -20,6 +23,7 @@ export function safeReadFile(baseDir, relPath, maxBytes = MAX_DELIVERABLE_BYTES)
   let st;
   try { st = fs.lstatSync(full); } catch { throw new HttpError(410, '檔案已經不在工作區（可能被刪除）'); }
   if (st.isSymbolicLink() || !st.isFile()) throw new HttpError(403, '這個項目不是一般檔案，基於安全不讀取');
+  if (st.nlink > 1) throw new HttpError(403, '這個檔案是硬連結，基於安全不讀取');
   let realBase;
   let real;
   try { realBase = fs.realpathSync(base); real = fs.realpathSync(full); } catch { throw new HttpError(410, '檔案已經不在工作區'); }
@@ -371,7 +375,7 @@ export class TaskStore {
       for (const e of entries) {
         const r = rel ? `${rel}/${e.name}` : e.name;
         if (!rel && e.name === DEPS_DIR) continue; // 前置任務成果的副本，不算這個任務的交付
-        if (e.name.startsWith('.') || (!rel && e.name === 'CLAUDE.md')) { warnings.push(`${r}（隱藏或設定檔，不列為交付物）`); continue; }
+        if (e.name.startsWith('.') || INSTRUCTION_FILES.has(e.name)) { warnings.push(`${r}（隱藏檔或 AI 指令檔，不列為交付物）`); continue; }
         const full = path.join(d, e.name);
         if (e.isSymbolicLink()) { warnings.push(`${r}（捷徑檔，不列為交付物）`); continue; }
         if (e.isDirectory()) walk(full, r, depth + 1);
@@ -382,10 +386,14 @@ export class TaskStore {
     walk(dir);
     const ins = this.db.prepare('INSERT OR IGNORE INTO deliverables (task_id, rel_path, size, sha256, created_at) VALUES (?,?,?,?,?)');
     const fresh = [];
+    let total = 0;
     for (const f of files) {
       try {
         const st = fs.lstatSync(f.full);
         if (!st.isFile()) continue;
+        if (st.nlink > 1) { warnings.push(`${f.rel}（硬連結，不列為交付物）`); continue; }
+        if (total + st.size > MAX_TASK_BYTES) { warnings.push(`${f.rel}（這個任務的交付物合計超過 ${MAX_TASK_BYTES / 1048576} MB，未登記）`); continue; }
+        total += st.size;
         if (st.size > MAX_DELIVERABLE_BYTES) { warnings.push(`${f.rel}（${Math.round(st.size / 1048576)} MB，超過 ${MAX_DELIVERABLE_BYTES / 1048576} MB 上限，未登記）`); continue; }
         const sha = crypto.createHash('sha256').update(fs.readFileSync(f.full)).digest('hex');
         if (ins.run(id, f.rel, st.size, sha, this.iso()).changes > 0) fresh.push(f.rel);

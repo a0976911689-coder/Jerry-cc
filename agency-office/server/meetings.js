@@ -94,9 +94,9 @@ export class MeetingService {
         });
       }
     } catch (err) {
-      // 建任務失敗：取消已建的任務並把會議標成失敗，不留下永遠「進行中」的空會議
-      for (const t of this.store.list({ meetingId: id })) if (!['running', 'cancelled'].includes(t.status)) this.store.cancel(t.id, '會議建立失敗');
+      // 建任務失敗：先標會議失敗（只通知一次），再取消已建的任務，不留下永遠「進行中」的空會議
       this.fail(this.get(id), `建立會議任務失敗：${err.message}`);
+      for (const t of this.store.list({ meetingId: id })) if (!['running', 'cancelled'].includes(t.status)) this.store.cancel(t.id, '會議建立失敗');
       throw err;
     }
     this.store.notify('info', `會議 #${id} 開始`, `${title}（${people.length} 位與會）`);
@@ -107,10 +107,11 @@ export class MeetingService {
     const m = this.get(id);
     if (!m) throw new HttpError(404, `找不到會議 #${id}`);
     if (m.status !== 'running') throw new HttpError(409, '會議已結束');
+    // 先把會議標成取消，再取消任務；否則取消任務時會被當成「有任務被取消」而判定會議失敗
+    this.db.prepare("UPDATE meetings SET status = 'cancelled', finished_at = ? WHERE id = ?").run(this.iso(), m.id);
     for (const t of this.store.list({ meetingId: m.id })) {
       if (['queued', 'blocked', 'pending_approval', 'paused'].includes(t.status)) this.store.cancel(t.id, '會議取消');
     }
-    this.db.prepare("UPDATE meetings SET status = 'cancelled', finished_at = ? WHERE id = ?").run(this.iso(), m.id);
     return this.get(m.id);
   }
 

@@ -359,7 +359,7 @@ $('#newMeeting').addEventListener('submit', async (e) => {
   // 一場會議 = 每人提出觀點 + 每人交叉檢查 + 總監裁決，事先告訴老闆最多會花多少
   const runs = body.participants.length * 2 + 1;
   const cap = state.snap.system.budget.taskBudgetUsd;
-  if (!confirm(`這場會議會執行 ${runs} 次員工任務，最多約 ${fmtUsd(runs * cap)}（每次上限 ${fmtUsd(cap)}，實際通常較低）。確定開會？`)) return;
+  if (!confirm(`這場會議會執行 ${runs} 次員工任務。每次上限 ${fmtUsd(cap)}，失敗會重試一次，所以最壞情況約 ${fmtUsd(runs * cap * 2)}（實際通常低很多，而且受每日預算限制）。確定開會？`)) return;
   if (await act(() => api.post('/api/meetings', body), '會議已開始，與會者會走進會議室')) e.target.reset();
 });
 

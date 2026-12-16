@@ -57,7 +57,9 @@ const DENIED_TOOLS = ['Bash', 'PowerShell', 'WebFetch', 'WebSearch', 'Agent', 'T
 // 只把執行需要的環境變數交給員工程序，伺服器上其他密鑰不外流
 const ENV_KEEP = /^(PATH|HOME|USER|LOGNAME|SHELL|LANG|LC_[A-Z_]+|TZ|TERM|TMPDIR|XDG_[A-Z_]+|ANTHROPIC_[A-Z_]+|CLAUDE_[A-Z_]+|CLAUDE_CODE_[A-Z_]+|HTTPS?_PROXY|https?_proxy|NO_PROXY|no_proxy|NODE_EXTRA_CA_CERTS|SSL_CERT_FILE|SSL_CERT_DIR|AWS_REGION|AWS_PROFILE|CLOUD_ML_REGION|ANTHROPIC_VERTEX_PROJECT_ID|SystemRoot|APPDATA|LOCALAPPDATA|USERPROFILE)$/;
 export function childEnv(env = process.env) {
-  return Object.fromEntries(Object.entries(env).filter(([k]) => ENV_KEEP.test(k)));
+  // 使用 Bedrock 的人需要 AWS 金鑰才能連線；沒用 Bedrock 時一律不傳
+  const bedrock = env.CLAUDE_CODE_USE_BEDROCK === '1' || env.CLAUDE_CODE_USE_BEDROCK === 'true';
+  return Object.fromEntries(Object.entries(env).filter(([k]) => ENV_KEEP.test(k) || (bedrock && /^AWS_(ACCESS_KEY_ID|SECRET_ACCESS_KEY|SESSION_TOKEN|BEARER_TOKEN_BEDROCK)$/.test(k))));
 }
 
 /** 讀員工定義檔（.md），取 frontmatter 之後的內容當系統提示 */
@@ -117,6 +119,7 @@ export class ClaudeCliExecutor {
   }
 
   buildArgs(task, budgetUsd) {
+    this.lastAgentFile = null;
     const args = ['-p', '--output-format', 'stream-json', '--verbose',
       // --restricted：檔案工具只能用在工作資料夾、忽略使用者與專案設定檔、不能執行命令
       '--restricted', '--tools', ALLOWED_TOOLS.join(','), '--disallowedTools', DENIED_TOOLS.join(','),
@@ -131,6 +134,7 @@ export class ClaudeCliExecutor {
       const file = path.join(this.privateDir, `agent-T${task.id}.json`);
       fs.writeFileSync(file, JSON.stringify({ [task.agentId]: { description: def.description || task.agentId, prompt: agentPromptFromFile(def.file) } }), { mode: 0o600 });
       args.push('--agents', file, '--agent', task.agentId);
+      this.lastAgentFile = file;
     }
     if (this.model) args.push('--model', this.model);
     args.push(...this.extraArgs);
@@ -160,7 +164,16 @@ export class ClaudeCliExecutor {
     let settled = false;
     let resolveDone;
     const done = new Promise((r) => { resolveDone = r; });
-    const finish = (v) => { if (settled) return; settled = true; clearTimeout(timer); clearTimeout(hardTimer); resolveDone(v); };
+    const agentFile = this.lastAgentFile;
+    this.lastAgentFile = null;
+    const finish = (v) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      clearTimeout(hardTimer);
+      if (agentFile) fs.rm(agentFile, { force: true }, () => {});
+      resolveDone(v);
+    };
     const signal = (sig) => {
       try { if (child.pid && process.platform !== 'win32') process.kill(-child.pid, sig); else child.kill(sig); } catch { /* 已結束 */ }
     };

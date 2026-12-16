@@ -189,8 +189,10 @@ export const DEFAULT_SETTINGS = {
 };
 
 export function openDb(dbPath) {
-  if (dbPath !== ':memory:') fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+  if (dbPath !== ':memory:') fs.mkdirSync(path.dirname(dbPath), { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(dbPath);
+  // 資料庫有所有任務內容與決策紀錄，只給自己讀寫
+  if (dbPath !== ':memory:') { try { fs.chmodSync(path.dirname(dbPath), 0o700); fs.chmodSync(dbPath, 0o600); } catch { /* Windows 等不支援 */ } }
   db.exec('PRAGMA journal_mode = WAL;');
   db.exec('PRAGMA busy_timeout = 3000;');
   db.exec(SCHEMA);

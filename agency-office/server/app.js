@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 // HTTP 伺服器：REST API + SSE 即時推送 + 靜態前端。不依賴第三方伺服器套件。
 import http from 'node:http';
 import fs from 'node:fs';
@@ -52,10 +53,16 @@ function serveFile(res, file) {
 }
 
 export function createApp(monitor, { allowedHosts = ['localhost', '127.0.0.1', '[::1]'], token = null } = {}) {
+  const same = (v) => {
+    if (typeof v !== 'string' || !token) return false;
+    const a = Buffer.from(v);
+    const b = Buffer.from(token);
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  };
   const hasToken = (req) => {
-    if (req.headers['x-agency-token'] === token) return true;
+    if (same(req.headers['x-agency-token'])) return true;
     const m = /(?:^|;\s*)agency_token=([^;]+)/.exec(String(req.headers.cookie || ''));
-    try { return Boolean(m) && decodeURIComponent(m[1]) === token; } catch { return false; }
+    try { return Boolean(m) && same(decodeURIComponent(m[1])); } catch { return false; }
   };
   const allowed = new Set(allowedHosts.map((h) => h.toLowerCase()));
   const clients = new Set();
@@ -106,7 +113,11 @@ export function createApp(monitor, { allowedHosts = ['localhost', '127.0.0.1', '
   // 只接受老闆可以填的欄位，不能從外部指定會議、排程、重試次數等內部欄位
   const pick = (b, keys) => Object.fromEntries(keys.filter((k) => Object.hasOwn(b, k)).map((k) => [k, b[k]]));
   const str = (v) => (v === undefined || v === null ? '' : typeof v === 'string' ? v : (() => { throw new HttpError(400, '文字欄位格式錯誤'); })());
-  on('POST', '/api/tasks', (_, __, body) => store.create({ ...pick(body, ['title', 'instructions', 'acceptance', 'agentId', 'priority', 'dueAt', 'dependsOn']), source: 'boss' }));
+  on('POST', '/api/tasks', (_, __, body) => {
+    const b = pick(body, ['title', 'instructions', 'acceptance', 'agentId', 'priority', 'dueAt', 'dependsOn']);
+    for (const k of ['title', 'instructions', 'acceptance', 'agentId']) if (b[k] !== undefined) b[k] = str(b[k]);
+    return store.create({ ...b, source: 'boss' });
+  });
   on('GET', '/api/tasks/:id', ({ id }) => store.detail(Number(id)));
   on('POST', '/api/tasks/:id/approve', ({ id }, _, b) => store.approve(Number(id), str(b.note)));
   on('POST', '/api/tasks/:id/cancel', ({ id }, _, b) => store.cancel(Number(id), str(b.note)));
@@ -268,7 +279,7 @@ export function createApp(monitor, { allowedHosts = ['localhost', '127.0.0.1', '
     // 有設定通行碼（AGENCY_TOKEN）時，每個請求都要帶通行碼
     if (token) {
       if (req.method === 'GET' && url.searchParams.get('token') === token && !url.pathname.startsWith('/api/')) {
-        res.writeHead(302, { location: url.pathname, 'set-cookie': `agency_token=${encodeURIComponent(token)}; HttpOnly; SameSite=Strict; Path=/` });
+        res.writeHead(302, { location: '/', 'set-cookie': `agency_token=${encodeURIComponent(token)}; HttpOnly; SameSite=Strict; Path=/` });
         return res.end();
       }
       if (!hasToken(req)) return sendJson(res, 401, { error: '需要通行碼：請用終端機顯示的網址開啟' });
