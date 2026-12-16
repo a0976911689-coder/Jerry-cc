@@ -34,6 +34,24 @@ function tabs() {
     h('button', { onclick: () => { token = ''; sessionStorage.removeItem('gzh_token'); renderLogin(); } }, '登出'));
 }
 
+/** Error banner that survives a re-render; dismissed by tapping it. */
+const toastEl = h('div', { class: 'error', role: 'alert', style: 'position:fixed;left:12px;right:12px;bottom:12px;z-index:9;padding:12px;background:#fff;border:2px solid currentColor;display:none',
+  onclick: () => { toastEl.style.display = 'none'; } });
+document.body.append(toastEl);
+function toast(msg) { toastEl.textContent = msg; toastEl.style.display = ''; }
+
+/** Download every order as a file (read-only backup). */
+async function exportOrders(format) {
+  try {
+    const res = await fetch(`/api/admin/export?format=${format}`, { headers: { Authorization: `Bearer ${token}` } });
+    if (res.status === 401) { token = ''; sessionStorage.removeItem('gzh_token'); return renderLogin(); }
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || '匯出失敗');
+    const name = (/filename="([^"]+)"/.exec(res.headers.get('content-disposition') || '') || [])[1] || `orders.${format}`;
+    const a = h('a', { href: URL.createObjectURL(await res.blob()), download: name });
+    document.body.append(a); a.click(); a.remove();
+  } catch (e) { toast(`匯出失敗：${e.message}`); }
+}
+
 const dateLabel = (d) => `${d.date}（週${d.weekday}）農曆${d.lunarMonth}${d.lunarDay}`;
 
 async function viewToday() {
@@ -57,7 +75,11 @@ async function viewToday() {
 
 function orderCard(o, reload) {
   const lines = o.kind === 'custom' ? [`客製化：${o.description || ''}`] : [`${o.purposeName ? '用途：' + o.purposeName + '　' : ''}公訂版 × ${o.qty}　包裝：${o.packagingName}`];
-  const patch = async (body) => { await call(`/admin/orders/${o.id}`, { method: 'PATCH', body }); reload(); };
+  // On failure, tell staff and reload so the screen shows what is really saved.
+  const patch = async (body) => {
+    try { await call(`/admin/orders/${o.id}`, { method: 'PATCH', body }); reload(); }
+    catch (e) { if (e.status !== 401) { toast(`訂單 ${o.id} 沒有存到：${e.message}，請再試一次`); reload(); } }
+  };
   const sel = h('select', { 'aria-label': '訂單狀態', onchange: (e) => patch({ status: e.target.value }) },
     Object.entries(STATUS).map(([k, v]) => h('option', { value: k, selected: k === o.status }, v)));
   return h('div', { class: 'order' },
@@ -79,7 +101,9 @@ async function viewOrders() {
   if (date && tab === 'orders' && date !== 'all') q.set('date', date);
   const { orders } = await call(`/admin/orders?${q}`);
   const dateInput = h('input', { type: 'date', value: date === 'all' ? '' : date, 'aria-label': '依日期篩選', onchange: (e) => { date = e.target.value || 'all'; start(); } });
-  return h('div', {}, h('div', { class: 'row' }, dateInput, h('button', { class: 'btn small ghost', onclick: () => { date = 'all'; start(); } }, '看全部')),
+  return h('div', {}, h('div', { class: 'row' }, dateInput, h('button', { class: 'btn small ghost', onclick: () => { date = 'all'; start(); } }, '看全部'),
+      h('button', { class: 'btn small ghost', onclick: () => exportOrders('csv') }, '匯出 CSV（Excel）'),
+      h('button', { class: 'btn small ghost', onclick: () => exportOrders('json') }, '下載完整備份 JSON')),
     orders.length ? orders.map((o) => orderCard(o, start)) : h('p', { class: 'hint' }, '沒有訂單'));
 }
 
@@ -149,8 +173,10 @@ async function viewSettings() {
         body[k] = ['deliveryDistricts', 'blockedDates', 'specialOpenDates'].includes(k) ? v.split('\n').map((x) => x.trim()).filter(Boolean)
           : el.type === 'number' ? Number(v) : v;
       }
-      body.purposes = pu.value.split('\n').map((l, i) => { const [name, v] = l.split('|'); const contactOnly = /^line$/i.test((v || '').trim()); return { id: s.purposes[i]?.id || `u${Date.now()}${i}`, name: (name || '').trim(), contactOnly, leadDays: contactOnly ? 0 : Number(v || 0) }; }).filter((p) => p.name);
-      body.packagingOptions = pk.value.split('\n').map((l, i) => { const [name, fee] = l.split('|'); return { id: s.packagingOptions[i]?.id || `p${Date.now()}${i}`, name: (name || '').trim(), fee: Number(fee || 0) }; }).filter((p) => p.name);
+      // Keep each option's id tied to its name, so deleting or reordering lines never moves an id to another option.
+      const idFor = (list, name, prefix, i) => list.find((x) => x.name === name)?.id || `${prefix}${Date.now()}${i}`;
+      body.purposes = pu.value.split('\n').map((l, i) => { const [raw, v] = l.split('|'); const name = (raw || '').trim(); const contactOnly = /^line$/i.test((v || '').trim()); return { id: idFor(s.purposes, name, 'u', i), name, contactOnly, leadDays: contactOnly ? 0 : Number(v || 0) }; }).filter((p) => p.name);
+      body.packagingOptions = pk.value.split('\n').map((l, i) => { const [raw, fee] = l.split('|'); const name = (raw || '').trim(); return { id: idFor(s.packagingOptions, name, 'p', i), name, fee: Number(fee || 0) }; }).filter((p) => p.name);
       err.textContent = ''; ok.textContent = '';
       try { await call('/admin/settings', { method: 'PUT', body }); ok.textContent = '已儲存'; } catch (e) { err.textContent = e.message; }
     } }, '儲存設定'));
