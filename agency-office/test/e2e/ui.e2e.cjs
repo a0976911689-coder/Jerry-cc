@@ -71,7 +71,8 @@ async function waitUntil(fn, timeoutMs, label) {
   await sleep(1500);
   check('員工面板顯示名稱與狀態', (await page.textContent('#drawer h2')).includes('Frontend Developer'));
   const tagText = await page.evaluate(() => [...document.querySelectorAll('.tag')].map((t) => t.textContent).join('|'));
-  check('3D 人物頭上顯示「執行中」名牌', /Frontend Developer・執行中/.test(tagText));
+  check('3D 人物頭上顯示工作中名牌（依真實工具：搜尋資料中／撰寫中）', /Frontend Developer・(搜尋資料中|撰寫中|執行中)/.test(tagText), tagText.match(/Frontend Developer・[^|]*/)?.[0] || '');
+  check('細分動作來自真實工具呼叫（假執行器先回報 Grep）', /Frontend Developer・(搜尋資料中|撰寫中)/.test(tagText));
   await page.screenshot({ path: `${OUT}/02-派工後執行中與員工面板.png` });
 
   // 3. 警告 → 老闆走過去訓話
