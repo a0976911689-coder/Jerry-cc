@@ -1,0 +1,57 @@
+{
+  "at": "2026-12-16T06:07:18.417Z",
+  "passed": 10,
+  "total": 10,
+  "results": [
+    {
+      "name": "open_office 宣告了 ui:// 介面資源，類型為 text/html;profile=mcp-app",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "open_office 回傳接待報告",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "對話框內顯示營運秘書歡迎詞",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "對話框內顯示 3D 辦公室（WebGL 畫布）",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "每位員工都有 3D 人物",
+      "ok": true,
+      "detail": "282 位"
+    },
+    {
+      "name": "派工後員工在對話框中的辦公室顯示執行中",
+      "ok": true,
+      "detail": "working"
+    },
+    {
+      "name": "介面透過宿主呼叫 office_snapshot 即時更新（沙箱內不直接連網）",
+      "ok": true,
+      "detail": "2 次"
+    },
+    {
+      "name": "點員工可直接詢問「你現在在做什麼？」並依紀錄回答",
+      "ok": true,
+      "detail": "你現在在做什麼？正在執行 #1「MCP 介面測試任務」，第 1 次，從 12/16 14:07 開始。系統偵測到的動作："
+    },
+    {
+      "name": "「開啟完整辦公室」透過宿主開啟正確網址",
+      "ok": true,
+      "detail": "http://127.0.0.1:8797/"
+    },
+    {
+      "name": "沙箱內沒有任何錯誤（含 CSP 違規）",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}

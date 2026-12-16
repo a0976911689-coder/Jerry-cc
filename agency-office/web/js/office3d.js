@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import {
-  FLOORS, ZONES, ELEVATOR, FLOOR_W, FLOOR_D, DEPT_COLORS,
+  FLOORS, ZONES, ELEVATOR, FLOOR_W, FLOOR_D, DEPT_COLORS, zoneForDept,
   assignSeats, meetingSeats, meetingTable, ceoSpot,
   ceoVisitorSpots, loungeSofas, loungeSeats, whiteboard, whiteboardSpot,
 } from './layout.js';
@@ -60,6 +60,48 @@ function textTexture(text, { color = '#3b3b3b', bg = null, size = 64, pad = 16 }
 
 const box = (w, h, d, color, opts = {}) => new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color, ...opts }));
 
+// ---- 室內材質（暖木＋玻璃隔間的辦公室風格） ----
+const WOOD = '#b58456';
+const WOOD_DARK = '#7a5234';
+const WOOD_LIGHT = '#d8b88f';
+const WALL_MAT = () => new THREE.MeshLambertMaterial({ color: '#d9cdbb' });
+const GLASS_MAT = new THREE.MeshLambertMaterial({ color: '#cfe3ea', transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide });
+// 人物名牌上的部門簡稱
+const DEPT_SHORT = { engineering: '研發部', qa: '品測部', security: '系統部', marketing: '行銷部', design: '設計部', data: '數據部', pmo: '專案部', support: '客服部', specialist: '顧問部' };
+const HAIR = ['#2b2420', '#3d2a1e', '#5a3b26', '#1d1d1f', '#7a4a2a', '#9c6b3f', '#4a4038'];
+
+/** 木地板貼圖：長條木紋、深淺交錯，依樓層尺寸重複 */
+function woodFloorTexture(w, d) {
+  if (woodFloorTexture.cache) return woodFloorTexture.cache;
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 512;
+  const ctx = c.getContext('2d');
+  const tones = ['#d9bf9b', '#d3b691', '#ddc4a2', '#cfb08a', '#d6bb96'];
+  const rows = 8;
+  for (let r = 0; r < rows; r++) {
+    let x = -((r * 97) % 180);
+    while (x < 512) {
+      const len = 160 + ((r * 31 + x) % 5) * 30;
+      ctx.fillStyle = tones[Math.abs((r * 7 + Math.floor(x / 50)) % tones.length)];
+      ctx.fillRect(x, r * 64, len, 64);
+      ctx.strokeStyle = 'rgba(110,80,50,0.18)';
+      for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.moveTo(x, r * 64 + 12 + k * 13); ctx.lineTo(x + len, r * 64 + 14 + k * 13); ctx.stroke(); }
+      ctx.fillStyle = 'rgba(90,60,35,0.35)';
+      ctx.fillRect(x, r * 64, 2, 64);
+      x += len;
+    }
+    ctx.fillStyle = 'rgba(90,60,35,0.3)';
+    ctx.fillRect(0, r * 64, 512, 2);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(w / 12, d / 12);
+  tex.anisotropy = 4;
+  woodFloorTexture.cache = tex;
+  return tex;
+}
+
 export class Office3D {
   constructor(container, { onPick = () => {}, onPickShowcase = () => {}, onHover = () => {}, onFloorChange = () => {} } = {}) {
     this.onFloorChange = onFloorChange;
@@ -93,9 +135,10 @@ export class Office3D {
     this.renderer.domElement.tabIndex = 0;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#eef1f5');
-    this.scene.add(new THREE.HemisphereLight('#ffffff', '#b8b0a2', 2.2));
-    const sun = new THREE.DirectionalLight('#ffffff', 1.6);
+    this.scene.background = new THREE.Color('#e7e1d7');
+    // 暖色室內光：天光偏暖白、地面反光偏木色
+    this.scene.add(new THREE.HemisphereLight('#fff7ea', '#b49a7c', 2.1));
+    const sun = new THREE.DirectionalLight('#fff0da', 1.7);
     sun.position.set(30, 60, 20);
     this.scene.add(sun);
 
@@ -148,13 +191,25 @@ export class Office3D {
     for (const f of FLOORS) {
       const g = new THREE.Group();
       g.position.y = floorY(f.id);
-      const plate = box(FLOOR_W, 0.3, FLOOR_D, '#d8d2c6', { transparent: true });
+      // 木地板（程式產生的木紋貼圖）
+      const plate = new THREE.Mesh(new THREE.BoxGeometry(FLOOR_W, 0.3, FLOOR_D), [
+        WALL_MAT(), WALL_MAT(), new THREE.MeshLambertMaterial({ map: woodFloorTexture(FLOOR_W, FLOOR_D), transparent: true }), WALL_MAT(), WALL_MAT(), WALL_MAT(),
+      ]);
+      plate.material.forEach((mt) => { mt.transparent = true; });
       plate.position.y = -0.15;
       g.add(plate);
-      this.floorPlates.push(plate);
-      // 外牆（後方與左側，讓等角視角看得到室內）
-      const back = box(FLOOR_W, 3, 0.3, '#c9c2b5'); back.position.set(0, 1.5, -FLOOR_D / 2); g.add(back);
-      const left = box(0.3, 3, FLOOR_D, '#c9c2b5'); left.position.set(-FLOOR_W / 2, 1.5, 0); g.add(left);
+      this.floorPlates.push(...plate.material.map((mt) => ({ material: mt })));
+      // 外牆（後方與左側，讓等角視角看得到室內）：米白牆面＋木作直條飾板＋踢腳板
+      const back = box(FLOOR_W, 3.4, 0.3, '#efe6d8'); back.position.set(0, 1.7, -FLOOR_D / 2); g.add(back);
+      const left = box(0.3, 3.4, FLOOR_D, '#efe6d8'); left.position.set(-FLOOR_W / 2, 1.7, 0); g.add(left);
+      const skirtB = box(FLOOR_W, 0.18, 0.06, WOOD_DARK); skirtB.position.set(0, 0.09, -FLOOR_D / 2 + 0.18); g.add(skirtB);
+      const skirtL = box(0.06, 0.18, FLOOR_D, WOOD_DARK); skirtL.position.set(-FLOOR_W / 2 + 0.18, 0.09, 0); g.add(skirtL);
+      const slats = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, 3.2, 0.08), new THREE.MeshLambertMaterial({ color: WOOD }), 40);
+      const sm = new THREE.Matrix4();
+      let si = 0;
+      for (const x0 of [-2, 24]) for (let k = 0; k < 10; k++) { sm.makeTranslation(x0 + k * 0.32, 1.7, -FLOOR_D / 2 + 0.19); slats.setMatrixAt(si++, sm); }
+      for (const z0 of [-20, 12]) for (let k = 0; k < 10; k++) { sm.makeTranslation(-FLOOR_W / 2 + 0.19, 1.7, z0 + k * 0.32); slats.setMatrixAt(si++, sm.clone().multiply(new THREE.Matrix4().makeRotationY(Math.PI / 2))); }
+      g.add(slats);
       // 樓層名稱
       const { tex, aspect } = textTexture(f.name, { color: '#555', size: 72 });
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(3 * aspect * 0.55, 3 * 0.55), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
@@ -178,24 +233,99 @@ export class Office3D {
     const g = this.floorGroups.get(z.floor);
     const w = z.x1 - z.x0;
     const d = z.z1 - z.z0;
-    const tile = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.3, d - 0.3), new THREE.MeshLambertMaterial({ color: z.color }));
-    tile.rotation.x = -Math.PI / 2;
-    tile.position.set(z.x0 + w / 2, 0.02, z.z0 + d / 2);
-    g.add(tile);
-    const { tex, aspect } = textTexture(z.name, { color: '#4a4a4a', size: 64 });
-    const lw = Math.min(w - 1.2, 1.5 * aspect);
-    const label = new THREE.Mesh(new THREE.PlaneGeometry(lw, lw / aspect), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
-    label.rotation.x = -Math.PI / 2;
-    label.position.set(z.x0 + 0.6 + lw / 2, 0.04, z.z0 + 0.5 + lw / aspect / 2);
-    g.add(label);
-    if (z.kind === 'room') {
-      // 功能區用矮牆圍起來（前方開口）
-      const mat = new THREE.MeshLambertMaterial({ color: '#bfb7a8' });
-      const h = 1.1;
-      const wallBack = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.15), mat); wallBack.position.set(z.x0 + w / 2, h / 2, z.z0); g.add(wallBack);
-      const wallL = new THREE.Mesh(new THREE.BoxGeometry(0.15, h, d), mat); wallL.position.set(z.x0, h / 2, z.z0 + d / 2); g.add(wallL);
-      const wallR = new THREE.Mesh(new THREE.BoxGeometry(0.15, h, d), mat); wallR.position.set(z.x1, h / 2, z.z0 + d / 2); g.add(wallR);
+    const cx = z.x0 + w / 2;
+    const cz = z.z0 + d / 2;
+    // 地毯：部門區是淡色地毯（帶一點部門色），功能區是木地板上的一塊小地毯
+    const tint = new THREE.Color(z.color).lerp(new THREE.Color('#efe6d6'), z.kind === 'desk' ? 0.45 : 0.25);
+    const inset = z.kind === 'desk' ? 0.5 : Math.min(w, d) * 0.18;
+    const rug = new THREE.Mesh(new THREE.PlaneGeometry(w - inset * 2, d - inset * 2), new THREE.MeshLambertMaterial({ color: tint }));
+    rug.rotation.x = -Math.PI / 2;
+    rug.position.set(cx, 0.02, cz);
+    g.add(rug);
+    const border = new THREE.Mesh(new THREE.PlaneGeometry(w - inset * 2 + 0.3, d - inset * 2 + 0.3), new THREE.MeshLambertMaterial({ color: tint.clone().multiplyScalar(0.86) }));
+    border.rotation.x = -Math.PI / 2;
+    border.position.set(cx, 0.015, cz);
+    g.add(border);
+    this.buildPartition(g, z);
+    // 部門區靠後牆放兩座書櫃
+    if (z.kind === 'desk' && w >= 12) {
+      for (const fx of [0.22, 0.78]) { const sh = this.bookshelf(Math.min(3.2, w * 0.18)); sh.position.set(z.x0 + w * fx, 0, z.z0 + 0.45); g.add(sh); }
     }
+    // 角落盆栽
+    const pl = this.plant(); pl.position.set(z.x1 - 0.9, 0, z.z0 + 0.9); g.add(pl);
+    // 區域名牌改成畫面上的浮動標籤（HTML），在 updateLabels() 裡定位
+    this.zoneTags = this.zoneTags || [];
+    const el = document.createElement('div');
+    el.className = 'zone-tag';
+    el.innerHTML = `<b></b><span></span>`;
+    el.querySelector('b').textContent = z.name;
+    this.labels.appendChild(el);
+    this.zoneTags.push({ zone: z, el, anchor: new THREE.Vector3(cx, floorY(z.floor) + 3.2, z.z0 + 0.4) });
+  }
+
+  /** 玻璃隔間＋木框：後方與左右三面，前方（靠走道）留門口 */
+  buildPartition(g, z) {
+    const h = 2.5;
+    const frameMat = new THREE.MeshLambertMaterial({ color: WOOD_DARK });
+    const add = (mesh, x, y, zz) => { mesh.position.set(x, y, zz); g.add(mesh); };
+    const run = (x0, z0, x1, z1, { door = false } = {}) => {
+      const len = Math.hypot(x1 - x0, z1 - z0);
+      const along = x1 !== x0;
+      const segs = door ? [[0, len / 2 - 1.2], [len / 2 + 1.2, len]] : [[0, len]];
+      for (const [a, b] of segs) {
+        const L = b - a;
+        if (L <= 0.2) continue;
+        const mid = (a + b) / 2;
+        const px = along ? x0 + mid : x0;
+        const pz = along ? z0 : z0 + mid;
+        const glass = new THREE.Mesh(new THREE.BoxGeometry(along ? L : 0.05, h - 0.2, along ? 0.05 : L), GLASS_MAT);
+        add(glass, px, h / 2, pz);
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(along ? L : 0.12, 0.1, along ? 0.12 : L), frameMat);
+        add(rail, px, h, pz);
+        const base = new THREE.Mesh(new THREE.BoxGeometry(along ? L : 0.14, 0.14, along ? 0.14 : L), frameMat);
+        add(base, px, 0.07, pz);
+        // 木框直柱，每 3 公尺一根
+        const n = Math.max(1, Math.round(L / 3));
+        for (let k = 0; k <= n; k++) {
+          const t = a + (L * k) / n;
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, h, 0.12), frameMat);
+          add(post, along ? x0 + t : x0, h / 2, along ? z0 : z0 + t);
+        }
+      }
+    };
+    // 碰到建築外牆的那一面不加隔間
+    if (z.z0 > -FLOOR_D / 2 + 0.5) run(z.x0, z.z0, z.x1, z.z0);
+    if (z.x0 > -FLOOR_W / 2 + 0.5) run(z.x0, z.z0, z.x0, z.z1);
+    if (z.x1 < FLOOR_W / 2 - 0.5) run(z.x1, z.z0, z.x1, z.z1);
+    // 功能區前方也加玻璃，中間留門口（部門大區前方開放，方便看座位）
+    if (z.kind === 'room' && z.z1 < FLOOR_D / 2 - 0.5) run(z.x0, z.z1, z.x1, z.z1, { door: true });
+  }
+
+  /** 書櫃：木框＋幾排彩色書背 */
+  bookshelf(w = 3) {
+    const g = new THREE.Group();
+    // 開放式書櫃：背板、左右側板、頂板，書放在前面看得到
+    const backP = box(w, 2.3, 0.06, '#6b4a30'); backP.position.set(0, 1.15, -0.22); g.add(backP);
+    for (const sx of [-w / 2 + 0.05, w / 2 - 0.05]) { const side = box(0.1, 2.3, 0.5, WOOD); side.position.set(sx, 1.15, 0); g.add(side); }
+    const topP = box(w, 0.08, 0.5, WOOD); topP.position.set(0, 2.3, 0); g.add(topP);
+    const colors = ['#8a3b2f', '#2f5d7c', '#c9a227', '#4d7a4a', '#e8e1d3', '#6b4c8a', '#b5652b'];
+    const n = Math.floor((w - 0.3) / 0.16);
+    const books = new THREE.InstancedMesh(new THREE.BoxGeometry(0.12, 0.42, 0.34), new THREE.MeshLambertMaterial({ color: '#ffffff' }), n * 3);
+    const m = new THREE.Matrix4();
+    let k = 0;
+    for (let row = 0; row < 3; row++) {
+      for (let i = 0; i < n; i++) {
+        const tall = 0.75 + ((i * 7 + row * 3) % 4) * 0.08;
+        m.compose(new THREE.Vector3(-w / 2 + 0.2 + i * 0.16, 0.42 + row * 0.7 + (0.42 * tall) / 2 - 0.02, 0.05), new THREE.Quaternion(), new THREE.Vector3(1, tall, 1));
+        books.setMatrixAt(k, m);
+        books.setColorAt(k, new THREE.Color(colors[(i * 3 + row * 5) % colors.length]));
+        if ((i + row * 2) % 6 === 5) books.setMatrixAt(k, new THREE.Matrix4().makeScale(0, 0, 0)); // 留空位
+        k++;
+      }
+      const plank = box(w - 0.2, 0.06, 0.48, WOOD_DARK); plank.position.set(0, 0.38 + row * 0.7, 0.02); g.add(plank);
+    }
+    g.add(books);
+    return g;
   }
 
   buildRooms() {
@@ -203,10 +333,25 @@ export class Office3D {
     const zone = (id) => ZONES.find((z) => z.id === id);
     // 接待櫃台
     const rc = zone('reception');
-    const counter = box(7, 1.1, 1.4, '#8b6b4a'); counter.position.set(rc.x0 + 8, 0.55, rc.z0 + 6); g1.add(counter);
-    const rt = textTexture('AI Agency Office', { color: '#fff', bg: '#2d3e50', size: 56 });
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(6, 6 / rt.aspect), new THREE.MeshBasicMaterial({ map: rt.tex }));
-    sign.position.set(rc.x0 + 8, 1.6, rc.z0 + 6.75); g1.add(sign);
+    // 圓形接待台：米色圓台＋弧形木櫃台＋中央發光的全息標誌（只是裝飾，緩慢旋轉）
+    const rx = rc.x0 + 8; const rz = rc.z0 + 6.5;
+    const dais = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.4, 0.22, 48), new THREE.MeshLambertMaterial({ color: '#efe4d2' }));
+    dais.position.set(rx, 0.11, rz); g1.add(dais);
+    const daisEdge = new THREE.Mesh(new THREE.TorusGeometry(4.3, 0.06, 6, 64), new THREE.MeshBasicMaterial({ color: '#c8a878' }));
+    daisEdge.rotation.x = -Math.PI / 2; daisEdge.position.set(rx, 0.22, rz); g1.add(daisEdge);
+    const counter = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.4, 1.05, 40, 1, true, Math.PI * 0.15, Math.PI * 1.7), new THREE.MeshLambertMaterial({ color: '#f3ece0', side: THREE.DoubleSide }));
+    counter.position.set(rx, 0.75, rz); g1.add(counter);
+    const counterTop = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.12, 6, 40, Math.PI * 1.7), new THREE.MeshLambertMaterial({ color: WOOD }));
+    counterTop.rotation.set(-Math.PI / 2, 0, Math.PI * 0.65); counterTop.position.set(rx, 1.28, rz); g1.add(counterTop);
+    this.holo = new THREE.Mesh(new THREE.OctahedronGeometry(0.9), new THREE.MeshBasicMaterial({ color: '#8fd3f4', transparent: true, opacity: 0.55, depthWrite: false }));
+    this.holo.position.set(rx, 3.0, rz); g1.add(this.holo);
+    const holoEdges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.OctahedronGeometry(0.92)), new THREE.LineBasicMaterial({ color: '#d6f2ff' }));
+    this.holo.add(holoEdges);
+    this.holoRing = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.3, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#8fd3f4', transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false }));
+    this.holoRing.position.set(rx, 1.32, rz); g1.add(this.holoRing);
+    const rt = textTexture('AI Agency Office', { color: '#fff', bg: '#3a2a1e', size: 56 });
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 4.2 / rt.aspect), new THREE.MeshBasicMaterial({ map: rt.tex }));
+    sign.position.set(rx, 0.75, rz + 2.42); g1.add(sign);
     for (let i = 0; i < 3; i++) { const p = this.plant(); p.position.set(rc.x0 + 2 + i * 5, 0, rc.z1 - 2); g1.add(p); }
     // 休息區
     const lg = zone('lounge');
@@ -350,24 +495,33 @@ export class Office3D {
 
   plant() {
     const g = new THREE.Group();
-    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.3, 0.6, 10), new THREE.MeshLambertMaterial({ color: '#8d6e63' }));
+    if (!this._plantMats) this._plantMats = { pot: new THREE.MeshLambertMaterial({ color: '#f1ece4' }), a: new THREE.MeshLambertMaterial({ color: '#3f7d3b' }), b: new THREE.MeshLambertMaterial({ color: '#5a9b4c' }) };
+    const M = this._plantMats;
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.28, 0.6, 14), M.pot);
     pot.position.y = 0.3; g.add(pot);
-    const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.75, 10, 8), new THREE.MeshLambertMaterial({ color: '#5f9e5a' }));
-    leaf.position.y = 1.2; g.add(leaf);
+    // 幾團葉子疊出蓬鬆的盆栽
+    for (const [x, y, z, r, mat] of [[0, 1.05, 0, 0.55, M.a], [0.3, 1.35, 0.1, 0.42, M.b], [-0.28, 1.3, -0.12, 0.4, M.b], [0.05, 1.6, -0.05, 0.36, M.a]]) {
+      const leaf = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), mat);
+      leaf.position.set(x, y, z); g.add(leaf);
+    }
     return g;
   }
 
   sofa() {
     const g = new THREE.Group();
-    const seat = box(4, 0.5, 1.4, '#6d8fb3'); seat.position.y = 0.25; g.add(seat);
-    const back = box(4, 0.9, 0.35, '#5d7ea2'); back.position.set(0, 0.75, -0.55); g.add(back);
+    const fabric = '#5f7a58';
+    const seat = box(4, 0.45, 1.4, fabric); seat.position.y = 0.32; g.add(seat);
+    const back = box(4, 0.85, 0.35, '#4f6a4a'); back.position.set(0, 0.8, -0.55); g.add(back);
+    for (const sx of [-2.05, 2.05]) { const arm = box(0.3, 0.7, 1.4, '#4f6a4a'); arm.position.set(sx, 0.45, 0); g.add(arm); }
+    for (const sx of [-1, 1]) { const cush = box(1.6, 0.16, 1.1, '#e9e2d2'); cush.position.set(sx, 0.62, 0.08); g.add(cush); }
     return g;
   }
 
   chair() {
     const g = new THREE.Group();
-    const seat = box(0.6, 0.12, 0.6, '#3c4a5c'); seat.position.y = 0.48; g.add(seat);
-    const back = box(0.6, 0.7, 0.1, '#3c4a5c'); back.position.set(0, 0.85, -0.3); g.add(back);
+    const seat = box(0.6, 0.12, 0.6, '#2c2c2e'); seat.position.y = 0.48; g.add(seat);
+    const back = box(0.6, 0.7, 0.1, '#2c2c2e'); back.position.set(0, 0.85, -0.3); g.add(back);
+    const leg = box(0.08, 0.42, 0.08, '#8a8f96'); leg.position.y = 0.21; g.add(leg);
     return g;
   }
 
@@ -396,8 +550,10 @@ export class Office3D {
     const lambert = () => new THREE.MeshLambertMaterial({ color: '#ffffff' });
     const mk = (geo, mat) => { const im = new THREE.InstancedMesh(geo, mat, cap); im.frustumCulled = false; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.scene.add(im); return im; };
     this.people = {
-      body: mk(new THREE.BoxGeometry(0.5, 0.62, 0.3), lambert()),
-      head: mk(new THREE.SphereGeometry(0.21, 12, 10), lambert()),
+      // 身體用膠囊形（圓潤的上衣），頭上加頭髮
+      body: mk(new THREE.CapsuleGeometry(0.22, 0.24, 4, 12).scale(1.12, 1, 0.72), lambert()),
+      head: mk(new THREE.SphereGeometry(0.21, 14, 12), lambert()),
+      hair: mk(new THREE.SphereGeometry(0.228, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.55).translate(0, 0.02, -0.025), lambert()),
       legL: mk(new THREE.BoxGeometry(0.18, 0.55, 0.2).translate(0, -0.275, 0), new THREE.MeshLambertMaterial({ color: '#3a3f4b' })),
       legR: mk(new THREE.BoxGeometry(0.18, 0.55, 0.2).translate(0, -0.275, 0), new THREE.MeshLambertMaterial({ color: '#3a3f4b' })),
       armL: mk(new THREE.BoxGeometry(0.13, 0.52, 0.15).translate(0, -0.26, 0), lambert()),
@@ -411,9 +567,9 @@ export class Office3D {
       pen: mk(new THREE.BoxGeometry(0.045, 0.17, 0.045), new THREE.MeshLambertMaterial({ color: '#1e40af' })),
     };
     this.furniture = {
-      desk: mk(new THREE.BoxGeometry(1.4, 0.75, 0.7), new THREE.MeshLambertMaterial({ color: '#c7a77f' })),
-      chair: mk(new THREE.BoxGeometry(0.55, 0.12, 0.55), new THREE.MeshLambertMaterial({ color: '#3c4a5c' })),
-      chairBack: mk(new THREE.BoxGeometry(0.55, 0.65, 0.08), new THREE.MeshLambertMaterial({ color: '#3c4a5c' })),
+      desk: mk(new THREE.BoxGeometry(1.4, 0.75, 0.7), new THREE.MeshLambertMaterial({ color: WOOD_LIGHT })),
+      chair: mk(new THREE.BoxGeometry(0.55, 0.12, 0.55), new THREE.MeshLambertMaterial({ color: '#2c2c2e' })),
+      chairBack: mk(new THREE.BoxGeometry(0.55, 0.65, 0.08), new THREE.MeshLambertMaterial({ color: '#2c2c2e' })),
       screen: mk(new THREE.BoxGeometry(0.62, 0.4, 0.06), new THREE.MeshBasicMaterial({ color: '#ffffff' })),
     };
     for (const im of [...Object.values(this.people), ...Object.values(this.furniture)]) {
@@ -426,7 +582,7 @@ export class Office3D {
     for (const k of Object.keys(this.people)) this.parts[k] = new THREE.Object3D();
     for (const k of Object.keys(this.parts)) {
       // 翻頁掛在書本上（以書脊為軸旋轉），白板筆掛在右手末端
-      const parent = k === 'leaf' ? this.parts.book : k === 'pen' ? this.parts.armR : this.rig;
+      const parent = k === 'leaf' ? this.parts.book : k === 'pen' ? this.parts.armR : k === 'hair' ? this.parts.head : this.rig;
       parent.add(this.parts[k]);
     }
     this.layoutDirty = true;
@@ -522,6 +678,7 @@ export class Office3D {
       p.armL.setColorAt(st.idx, new THREE.Color(bodyColor));
       p.armR.setColorAt(st.idx, new THREE.Color(bodyColor));
       p.head.setColorAt(st.idx, new THREE.Color(st.skin));
+      p.hair.setColorAt(st.idx, new THREE.Color(a.status === 'offline' ? '#8a8f96' : HAIR[Math.floor(hash(a.id + 'h') * HAIR.length)]));
       const mc = STATUS_COLORS[a.status];
       p.marker.setColorAt(st.idx, new THREE.Color(mc || '#ffffff'));
       st.activity = a.activity ? a.activity.id : null;
@@ -529,6 +686,24 @@ export class Office3D {
       this.furniture.screen.setColorAt(st.idx, new THREE.Color(screen));
     }
     for (const im of [...Object.values(this.people), this.furniture.screen]) if (im.instanceColor) im.instanceColor.needsUpdate = true;
+
+    // 區域名牌上的數字：該部門員工的真實交付件數（待驗收＋已驗收）與目前執行中人數
+    const zoneStats = new Map();
+    for (const a of agents) {
+      const zid = zoneForDept(a.department && a.department.id).id;
+      const zs = zoneStats.get(zid) || { delivered: 0, working: 0, staff: 0 };
+      zs.staff += 1;
+      zs.delivered += (a.taskStats && a.taskStats.delivered) || 0;
+      if (a.status === 'working' || a.status === 'meeting') zs.working += 1;
+      zoneStats.set(zid, zs);
+    }
+    for (const zt of this.zoneTags || []) {
+      const zs = zoneStats.get(zt.zone.id);
+      const text = zt.zone.kind === 'desk' && zs ? `✓${zs.delivered}${zs.working ? ` · 工作中 ${zs.working}` : ''}` : '';
+      const sp = zt.el.querySelector('span');
+      if (sp.textContent !== text) sp.textContent = text;
+      zt.el.title = zs ? `${zt.zone.name}：${zs.staff} 位員工，累計交付 ${zs.delivered} 件（含待驗收），執行中 ${zs.working} 位` : zt.zone.name;
+    }
 
     // 成果展示區：最近交付（待驗收／已驗收）的真實任務
     const delivered = (snap.tasks || []).filter((t) => t.status === 'review' || t.status === 'accepted')
@@ -726,6 +901,7 @@ export class Office3D {
     this.updateBoard(dt);
     this.animateBoss(dt, t);
     this.animateLeds(t);
+    if (this.holo) { this.holo.rotation.y = t * 0.6; this.holo.position.y = 3.0 + Math.sin(t * 1.4) * 0.12; this.holoRing.material.opacity = 0.35 + Math.sin(t * 2) * 0.15; }
     if (this.followId && this.agents.has(this.followId)) {
       const st = this.agents.get(this.followId);
       const want = this.withScreenOffset(new THREE.Vector3(st.pos.x, st.pos.y + 1, st.pos.z));
@@ -1056,7 +1232,8 @@ export class Office3D {
       }
       const errandLabel = hasErrand(st) ? st.errand.label : null;
       const text = `${st.data.name}・${errandLabel || (st.data.activity && st.status === 'working' ? st.data.activity.label : st.data.statusLabel)}`;
-      if (el.dataset.text !== text) { el.textContent = text; el.dataset.text = text; }
+      const dept = DEPT_SHORT[st.data.department && st.data.department.id] || '';
+      if (el.dataset.text !== text) { el.innerHTML = ''; if (dept) { const d = document.createElement('i'); d.textContent = dept; el.appendChild(d); } el.appendChild(document.createTextNode(text)); el.dataset.text = text; }
       el.dataset.status = st.status;
       el.dataset.errand = errandLabel ? st.errand.kind : '';
       el.style.borderLeftColor = errandLabel ? ({ deliver: '#4ade80', summon: '#ffc94d', lounge: '#94d3a2' }[st.errand.kind] || '') : '';
@@ -1066,6 +1243,14 @@ export class Office3D {
       el.hidden = v.z > 1 || v.z < -1;
     }
     for (const [id, el] of this.labelEls) if (!keep.has(id)) { el.remove(); this.labelEls.delete(id); }
+    // 區域名牌（只顯示目前樓層的）
+    for (const zt of this.zoneTags || []) {
+      const show = this.floor === 0 ? false : zt.zone.floor === this.floor;
+      if (!show) { zt.el.hidden = true; continue; }
+      v.copy(zt.anchor).project(this.camera);
+      zt.el.hidden = v.z > 1 || v.z < -1;
+      zt.el.style.transform = `translate(${((v.x + 1) / 2) * r.width}px, ${((1 - v.y) / 2) * r.height}px) translate(-50%, -100%)`;
+    }
   }
 
   // ---------------- 操作 ----------------
