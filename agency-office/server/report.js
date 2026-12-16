@@ -48,8 +48,14 @@ export function buildDailyReport({ tasks, deliverables, runs, agents, meetings, 
   const runningMeetings = meetings.filter((m) => m.status === 'running');
 
   const lines = [];
-  lines.push(`老闆早安，今天是 ${today}。`);
-  lines.push(`昨天完成 ${completedYesterday.length + runDone(yesterday).length} 項，今天到目前完成 ${completedToday.length + runDone(today).length} 項，正在執行 ${running.length} 項。`);
+  const hour = Number(new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour: 'numeric', hourCycle: 'h23' }).format(new Date(nowMs)));
+  const greet = hour >= 5 && hour < 11 ? '早安' : hour >= 11 && hour < 18 ? '午安' : '晚安';
+  lines.push(`老闆${greet}，今天是 ${today}。`);
+  // 「完成」分清楚：已交付但還沒驗收的，不算已驗收
+  const split = (list) => { const acc = list.filter((t) => t.status === 'accepted').length; return `（${acc} 項已驗收、${list.length - acc} 項待驗收）`; };
+  const yN = completedYesterday.length + runDone(yesterday).length;
+  const tN = completedToday.length + runDone(today).length;
+  lines.push(`昨天交付 ${yN} 項${completedYesterday.length ? split(completedYesterday) : ''}，今天到目前交付 ${tN} 項${completedToday.length ? split(completedToday) : ''}，正在執行 ${running.length} 項。`);
   if (needApproval.length) lines.push(`有 ${needApproval.length} 項任務等你批准才能開始。`);
   if (needReview.length) lines.push(`有 ${needReview.length} 項成果等你驗收。`);
   if (delayed.length) lines.push(`有 ${delayed.length} 項任務已經超過期限。`);

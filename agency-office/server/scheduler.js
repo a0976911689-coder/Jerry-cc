@@ -54,6 +54,8 @@ export class Scheduler {
     this.tickMs = tickMs;
     this.running = new Map(); // taskId -> { runId, kill, agentId, reservedUsd, activity }
     this.draining = new Map(); // 已中止、程序還沒結束：taskId -> { agentId }
+    // 讓任務系統的「暫停／取消」可以停止執行中的任務
+    store.stopRunning = (id, mode, note) => this.stopTask(id, mode, note);
     this.timer = null;
     this.executorAvailable = executor ? executor.available() : false;
     this.lastBudgetNoticeDay = null;
@@ -284,6 +286,23 @@ export class Scheduler {
       this.store.setStatus(id, 'failed', { ...base, lastError: error });
       this.store.notify('error', `任務 #${id} 失敗`, `${t.agentId}：${error}`, { taskId: id, agentId: t.agentId });
     }
+  }
+
+  /**
+   * 單獨停止一件執行中的任務（老闆按暫停或取消）。
+   * 中止程序、以預算上限保守計入花費（估計值），程序真正結束前員工仍算忙碌。
+   * 任務不在執行中就回傳 false。
+   */
+  stopTask(id, mode, note = '') {
+    const r = this.running.get(id);
+    if (!r) return false;
+    const label = mode === 'cancel' ? '取消' : '暫停';
+    r.kill(`老闆${label}${note ? `：${note}` : ''}`);
+    this.running.delete(id);
+    this.draining.set(id, { agentId: r.agentId, runId: r.runId });
+    const cost = this.closeRun(r.runId, { costUsd: null, outcome: 'killed' });
+    this.store.log(id, 'cost_estimate', `老闆${label}中止執行，實際花費無法取得；保守以本次預算上限 US$${cost.toFixed(2)} 計入（估計值）`);
+    return true;
   }
 
   emergencyStop(on) {

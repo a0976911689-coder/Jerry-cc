@@ -361,3 +361,92 @@ test('任何一層的 AI 指令檔都不列交付、不複製給下游；硬連�
     assert.equal(r.headers.get('location'), '/');
   } finally { server.close(); }
 });
+
+test('執行中的任務可以單獨暫停或取消：中止程序、估計值入帳、繼續後重新執行', async () => {
+  const { store, executor, tick, db, scheduler } = setup();
+  executor.manual = true;
+  const a = store.create({ title: '要暫停的', agentId: 'Frontend Developer' });
+  const b = store.create({ title: '要取消的', agentId: 'Content Creator' });
+  await tick();
+  assert.equal(store.get(a.id).status, 'running');
+  assert.equal(store.get(b.id).status, 'running');
+  store.pause(a.id);
+  assert.equal(store.get(a.id).status, 'paused');
+  store.cancel(b.id, '不需要了');
+  assert.equal(store.get(b.id).status, 'cancelled');
+  assert.equal(scheduler.running.size, 0);
+  for (const id of [a.id, b.id]) {
+    const run = db.prepare('SELECT * FROM task_runs WHERE task_id = ?').get(id);
+    assert.equal(run.outcome, 'killed');
+    assert.equal(run.estimated, 1, '中止的那輪以預算上限估計入帳');
+    assert.ok(events(db, id).some((e) => e.type === 'cost_estimate'));
+  }
+  await sleep(30);
+  store.resume(a.id);
+  await tick();
+  assert.equal(store.get(a.id).status, 'running', '繼續後重新執行');
+  assert.equal(store.get(b.id).status, 'cancelled', '取消的不會再跑');
+  assert.equal(executor.calls.length, 3);
+});
+
+test('員工有排隊任務時不顯示待命：排隊中、等待重試、預算用完分開顯示；活動標籤不猜測', async () => {
+  const { store, monitor, clock, db } = setup();
+  setSetting(db, 'executorEnabled', true);
+  const t = store.create({ title: '排隊', agentId: 'Frontend Developer' });
+  monitor.rebuild();
+  const st = (id) => monitor.snapshot.agents.find((x) => x.id === id).status;
+  assert.equal(st('Frontend Developer'), 'queued');
+  db.prepare('UPDATE tasks SET not_before = ? WHERE id = ?').run(new Date(clock.t + 600000).toISOString(), t.id);
+  monitor.rebuild();
+  assert.equal(st('Frontend Developer'), 'retrying');
+  db.prepare('UPDATE tasks SET not_before = NULL WHERE id = ?').run(t.id);
+  setSetting(db, 'dailyBudgetUsd', 0);
+  monitor.rebuild();
+  assert.equal(st('Frontend Developer'), 'budget');
+  assert.equal(monitor.snapshot.summary.budgetBlocked, 1);
+  const { activityOf } = await import('../server/status.js');
+  assert.ok(!activityOf(null).label.includes('思考'), '沒有工具紀錄時不說「思考中」');
+});
+
+test('每日簡報：依時段問候；重新整理頁面不會洗掉「上次來」；交付分清是否已驗收', async () => {
+  const { monitor, clock, store, executor, tick } = setup();
+  const { getSettings } = await import('../server/db.js');
+  const server = createApp(monitor);
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const visit = () => fetch(`http://127.0.0.1:${server.address().port}/api/visit`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-agency-request': '1' }, body: '{}' }).then((r) => r.json());
+  after(() => server.close());
+  await visit();
+  const first = getSettings(monitor.db).lastVisitAt;
+  clock.t += 2 * 3600e3;
+  await visit();
+  assert.equal(getSettings(monitor.db).previousVisitAt, first);
+  clock.t += 60000; // 一分鐘後重新整理
+  await visit();
+  assert.equal(getSettings(monitor.db).previousVisitAt, first, '30 分鐘內重新整理不會洗掉基準');
+
+  store.create({ title: '交付', agentId: 'Frontend Developer' });
+  void executor;
+  await tick();
+  const { buildDailyReport } = await import('../server/report.js');
+  const r = buildDailyReport({ tasks: store.list({}), deliverables: [], runs: [], agents: [], meetings: [], sinceIso: null, nowMs: clock.t });
+  assert.match(r.briefing[0], /^老闆(早安|午安|晚安)/);
+  assert.match(r.briefing[1], /待驗收/);
+  const night = buildDailyReport({ tasks: [], deliverables: [], runs: [], agents: [], meetings: [], sinceIso: null, nowMs: Date.parse('2026-01-01T14:00:00Z') });
+  assert.match(night.briefing[0], /晚安/, '台北晚上十點是晚安');
+});
+
+test('交付物：被略過的超大檔不佔合計額度', () => {
+  const { store } = setup();
+  const t = store.create({ title: 'x', agentId: 'Frontend Developer' });
+  const ws = store.workspaceFor(t.id);
+  fs.mkdirSync(ws, { recursive: true });
+  fs.writeFileSync(path.join(ws, 'a-big.bin'), Buffer.alloc(0));
+  fs.truncateSync(path.join(ws, 'a-big.bin'), 95 * 1048576);
+  fs.writeFileSync(path.join(ws, 'b-small.md'), 'ok');
+  for (let i = 0; i < 4; i++) { fs.writeFileSync(path.join(ws, `c-${i}.bin`), Buffer.alloc(0)); fs.truncateSync(path.join(ws, `c-${i}.bin`), 3 * 1048576); }
+  const r = store.collectDeliverables(t.id);
+  const names = r.all.map((d) => d.path);
+  assert.ok(!names.includes('a-big.bin'));
+  assert.ok(names.includes('b-small.md'));
+  assert.equal(names.filter((n) => n.startsWith('c-')).length, 4);
+});

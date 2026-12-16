@@ -245,14 +245,19 @@ export class TaskStore {
   cancel(id, note = '') {
     const t = this.mustGet(id);
     if (['accepted', 'cancelled'].includes(t.status)) throw new HttpError(409, `任務 #${id} 已經${t.statusLabel}`);
-    if (t.status === 'running') throw new HttpError(409, '任務執行中，請先暫停或使用緊急停止');
+    if (t.status === 'running' && !(this.stopRunning && this.stopRunning(id, 'cancel', note))) throw new HttpError(409, '任務正在收尾，請稍後再取消');
     this.bossAction('cancel', { agentId: t.agentId, taskId: id, note });
     return this.setStatus(id, 'cancelled', { lastError: note || '老闆取消' });
   }
 
   pause(id) {
     const t = this.mustGet(id);
-    if (!['queued', 'blocked', 'pending_approval'].includes(t.status)) throw new HttpError(409, `「${t.statusLabel}」的任務不能暫停${t.status === 'running' ? '（執行中的任務請用緊急停止或等它結束）' : ''}`);
+    if (t.status === 'running') {
+      if (!(this.stopRunning && this.stopRunning(id, 'pause'))) throw new HttpError(409, '任務正在收尾，請稍後再暫停');
+      this.bossAction('pause', { agentId: t.agentId, taskId: id });
+      return this.setStatus(id, 'paused', { statusBeforePause: 'queued', lastError: '老闆暫停，執行已中止；按「繼續」會重新執行' });
+    }
+    if (!['queued', 'blocked', 'pending_approval'].includes(t.status)) throw new HttpError(409, `「${t.statusLabel}」的任務不能暫停`);
     this.bossAction('pause', { agentId: t.agentId, taskId: id });
     return this.setStatus(id, 'paused', { statusBeforePause: t.status });
   }
@@ -392,9 +397,10 @@ export class TaskStore {
         const st = fs.lstatSync(f.full);
         if (!st.isFile()) continue;
         if (st.nlink > 1) { warnings.push(`${f.rel}（硬連結，不列為交付物）`); continue; }
+        // 先判斷單件上限，被略過的大檔不佔合計額度
+        if (st.size > MAX_DELIVERABLE_BYTES) { warnings.push(`${f.rel}（${Math.round(st.size / 1048576)} MB，超過 ${MAX_DELIVERABLE_BYTES / 1048576} MB 上限，未登記）`); continue; }
         if (total + st.size > MAX_TASK_BYTES) { warnings.push(`${f.rel}（這個任務的交付物合計超過 ${MAX_TASK_BYTES / 1048576} MB，未登記）`); continue; }
         total += st.size;
-        if (st.size > MAX_DELIVERABLE_BYTES) { warnings.push(`${f.rel}（${Math.round(st.size / 1048576)} MB，超過 ${MAX_DELIVERABLE_BYTES / 1048576} MB 上限，未登記）`); continue; }
         const sha = crypto.createHash('sha256').update(fs.readFileSync(f.full)).digest('hex');
         if (ins.run(id, f.rel, st.size, sha, this.iso()).changes > 0) fresh.push(f.rel);
       } catch (err) {

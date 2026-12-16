@@ -58,7 +58,7 @@ async function waitUntil(fn, timeoutMs, label) {
     await post(page, '/api/tasks', { agentId, title });
   }
   await post(page, '/api/settings', { concurrency: 4 });
-  await sleep(2500);
+  await waitUntil(async () => (await getJson(page, '/api/snapshot')).agents.find((a) => a.id === 'Frontend Developer').status === 'working', 10000, '員工開始執行');
   const snap1 = await getJson(page, '/api/snapshot');
   const fe = snap1.agents.find((a) => a.id === 'Frontend Developer');
   check('派工後員工狀態變成「執行中」', fe.status === 'working', fe.statusLabel);
@@ -68,7 +68,8 @@ async function waitUntil(fn, timeoutMs, label) {
   await page.fill('#q', 'Frontend Developer');
   await page.click('[data-agent="Frontend Developer"]');
   await page.waitForSelector('#drawer:not([hidden]) h2');
-  await sleep(1500);
+  // 輪詢等名牌出現，不用固定等待時間
+  await page.waitForFunction(() => /Frontend Developer・(搜尋資料中|撰寫中)/.test([...document.querySelectorAll('.tag')].map((t) => t.textContent).join('|')), null, { timeout: 10000 }).catch(() => {});
   check('員工面板顯示名稱與狀態', (await page.textContent('#drawer h2')).includes('Frontend Developer'));
   const tagText = await page.evaluate(() => [...document.querySelectorAll('.tag')].map((t) => t.textContent).join('|'));
   check('3D 人物頭上顯示工作中名牌（依真實工具：搜尋資料中／撰寫中）', /Frontend Developer・(搜尋資料中|撰寫中|執行中)/.test(tagText), tagText.match(/Frontend Developer・[^|]*/)?.[0] || '');
@@ -122,7 +123,7 @@ async function waitUntil(fn, timeoutMs, label) {
   await page.fill('#newMeeting [name="participants"]', 'UI Designer, Content Creator, Data Engineer');
   await page.fill('#newMeeting [name="directorId"]', 'Software Architect');
   await page.click('#newMeeting button[type="submit"]');
-  await sleep(1500);
+  await waitUntil(async () => { const sn = await getJson(page, '/api/snapshot'); return ['UI Designer', 'Content Creator'].every((x) => sn.agents.find((a) => a.id === x)?.status === 'meeting'); }, 15000, '與會者進入開會狀態');
   const snap2 = await getJson(page, '/api/snapshot');
   const inMeeting = snap2.agents.filter((a) => a.status === 'meeting').map((a) => a.id);
   check('會議開始後與會者狀態為「開會中」', ['UI Designer', 'Content Creator'].every((x) => inMeeting.includes(x)), inMeeting.join('、'));

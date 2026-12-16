@@ -7,21 +7,24 @@ export const AGENT_STATUS = {
   meeting: { label: '開會中', order: 1 },
   waiting_approval: { label: '等待批准', order: 2 },
   waiting: { label: '等待其他代理', order: 3 },
-  offline: { label: '未啟動', order: 4 },
-  unknown: { label: '狀態未知', order: 5 },
-  error: { label: '異常', order: 6 },
-  done: { label: '今日已交付', order: 7 },
-  idle: { label: '待命', order: 8 },
+  retrying: { label: '等待重試', order: 4 },
+  budget: { label: '預算用完暫停', order: 5 },
+  queued: { label: '排隊中', order: 6 },
+  offline: { label: '未啟動', order: 7 },
+  unknown: { label: '狀態未知', order: 8 },
+  error: { label: '異常', order: 9 },
+  done: { label: '今日已交付', order: 10 },
+  idle: { label: '待命', order: 11 },
 };
 
 // 由真實的工具呼叫判斷細分活動
 export function activityOf(tool) {
-  if (!tool) return { id: 'thinking', label: '思考中' };
+  if (!tool) return { id: 'thinking', label: '執行中（尚無工具紀錄）' };
   if (['WebSearch', 'WebFetch', 'Read', 'Glob', 'Grep', 'LS'].includes(tool)) return { id: 'searching', label: '搜尋資料中' };
   if (['Write', 'Edit', 'MultiEdit', 'NotebookEdit'].includes(tool)) return { id: 'coding', label: '撰寫中' };
   if (tool === 'Bash') return { id: 'coding', label: '執行指令中' };
   if (tool === 'Agent' || tool === 'Task') return { id: 'delegating', label: '交辦其他代理中' };
-  return { id: 'thinking', label: '工作中' };
+  return { id: 'thinking', label: `使用 ${tool} 中` };
 }
 
 export const RUN_STATUS_LABEL = {
@@ -42,9 +45,9 @@ export function taipeiDay(input, timeZone = 'Asia/Taipei') {
 /**
  * @param {object[]} registryAgents
  * @param {object[]} runs  對話紀錄中的派工
- * @param {{tasks?: object[], dispatchable?: boolean}} opts  tasks：任務系統的任務；dispatchable：執行器能否派工
+ * @param {{tasks?: object[], dispatchable?: boolean, budgetBlocked?: boolean}} opts  tasks：任務系統的任務；dispatchable：執行器能否派工；budgetBlocked：今日預算已不夠派新任務
  */
-export function buildOffice(registryAgents, runs, { now = Date.now(), timeZone = 'Asia/Taipei', tasks = [], dispatchable = true } = {}) {
+export function buildOffice(registryAgents, runs, { now = Date.now(), timeZone = 'Asia/Taipei', tasks = [], dispatchable = true, budgetBlocked = false } = {}) {
   const today = taipeiDay(new Date(now), timeZone);
   const byId = new Map(registryAgents.map((a) => [a.id, { ...a, runs: [] }]));
 
@@ -89,6 +92,14 @@ export function buildOffice(registryAgents, runs, { now = Date.now(), timeZone =
     else if (myTasks.some((t) => t.status === 'pending_approval')) status = 'waiting_approval';
     else if (myTasks.some((t) => t.status === 'blocked')) status = 'waiting';
     else if (!dispatchable && myTasks.some((t) => t.status === 'queued')) status = 'offline';
+    else if (myTasks.some((t) => t.status === 'queued')) {
+      // 有排隊中的任務就不是「待命」：分清楚是等重試、被預算卡住，還是單純排隊
+      const queuedT = myTasks.filter((t) => t.status === 'queued');
+      const ready = queuedT.filter((t) => !t.notBefore || Date.parse(t.notBefore) <= now);
+      if (!ready.length) status = 'retrying';
+      else if (budgetBlocked) status = 'budget';
+      else status = 'queued';
+    }
     else if (unknown.length) status = 'unknown';
     else if (lastOk === false) status = 'error';
     else if (lastOk === true && taipeiDay(lastEnd, timeZone) === today) status = 'done';
@@ -181,6 +192,9 @@ export function summarize(agents, runs, today, timeZone = 'Asia/Taipei', tasks =
     offline: count('offline'),
     meeting: count('meeting'),
     waiting: count('waiting'),
+    retrying: count('retrying'),
+    budgetBlocked: count('budget'),
+    queued: count('queued'),
     waitingApproval: count('waiting_approval'),
     runsStartedToday: runsToday.length,
     completedToday: finishedToday.filter((r) => r.status === 'completed').length + tasksDoneToday.length,

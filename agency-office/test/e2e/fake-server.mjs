@@ -12,7 +12,8 @@ const root = fs.mkdtempSync(path.join(os.tmpdir(), 'office-e2e-'));
 fs.mkdirSync(path.join(root, 'projects'));
 const base = loadConfig();
 const config = { ...base, port: Number(process.env.E2E_PORT || 8790), dbPath: path.join(root, 'office.db'), workspacesDir: path.join(root, 'ws'), projectsDir: path.join(root, 'projects'), tickMs: 500, scanIntervalMs: 2000 };
-const delayMs = Number(process.env.E2E_TASK_MS || 6000);
+// 每件假任務要跑多久。要夠長，瀏覽器測試才看得到「執行中」的畫面（太短會在檢查前就做完）
+const delayMs = Number(process.env.E2E_TASK_MS || 12000);
 const executor = new FakeExecutor((task) => {
   if (task.meetingPhase === 1) return { files: { '觀點.md': `# ${task.agentId} 的觀點\n測試內容` } };
   if (task.meetingPhase === 2) return { files: { '交叉檢查.md': '測試內容' } };

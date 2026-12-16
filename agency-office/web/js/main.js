@@ -10,7 +10,7 @@ const state = { snap: null, tab: 'overview', drawerId: null, office: null, perfP
 
 const RUN_LABEL = { running: '執行中', completed: '已完成', failed: '失敗', interrupted: '已中斷', unknown: '狀態未知' };
 const AGENT_STATUS_LABEL = {
-  working: '執行中', meeting: '開會中', waiting_approval: '等待批准', waiting: '等待其他代理', offline: '未啟動',
+  working: '執行中', meeting: '開會中', waiting_approval: '等待批准', waiting: '等待其他代理', retrying: '等待重試', budget: '預算用完暫停', queued: '排隊中', offline: '未啟動',
   unknown: '狀態未知', error: '異常', done: '今日已交付', idle: '待命',
 };
 
@@ -81,7 +81,7 @@ function renderKpis() {
 
 function renderLegend() {
   const s = state.snap.summary;
-  const counts = { working: s.working, meeting: s.meeting, waiting_approval: s.waitingApproval, waiting: s.waiting, offline: s.offline, unknown: s.unknown, error: s.error, done: s.doneToday, idle: s.idle };
+  const counts = { working: s.working, meeting: s.meeting, waiting_approval: s.waitingApproval, waiting: s.waiting, retrying: s.retrying, budget: s.budgetBlocked, queued: s.queued, offline: s.offline, unknown: s.unknown, error: s.error, done: s.doneToday, idle: s.idle };
   $('#legend').innerHTML = Object.entries(AGENT_STATUS_LABEL).map(([k, label]) => `<span class="lg"><i class="${AGENT_STATUS_CLASS[k]}"></i>${esc(label)} ${fmtNum(counts[k])}</span>`).join('');
 }
 
@@ -158,12 +158,12 @@ function taskActions(t) {
   const btn = (act2, label, cls = '') => `<button class="btn sm ${cls}" type="button" data-task-act="${act2}" data-id="${t.id}">${label}</button>`;
   if (t.status === 'pending_approval') a.push(btn('approve', '批准', 'primary'));
   if (t.status === 'review') a.push(btn('accept', '驗收通過', 'primary'), btn('reject', '退回修改'));
-  if (['queued', 'blocked', 'pending_approval'].includes(t.status)) a.push(btn('pause', '暫停'));
+  if (['queued', 'blocked', 'pending_approval', 'running'].includes(t.status)) a.push(btn('pause', '暫停'));
   if (t.status === 'paused') a.push(btn('resume', '繼續', 'primary'));
   if (['failed', 'review', 'accepted', 'cancelled'].includes(t.status)) a.push(btn('retry', '重新執行'));
   if (['queued', 'blocked', 'pending_approval', 'paused', 'failed'].includes(t.status)) a.push(btn('edit', '修改'), btn('reassign', '重新分配'));
   if (!['accepted', 'cancelled', 'running'].includes(t.status)) a.push(btn('priority', '優先順序'));
-  if (!['accepted', 'cancelled', 'running'].includes(t.status)) a.push(btn('cancel', '取消', 'danger-text'));
+  if (!['accepted', 'cancelled'].includes(t.status)) a.push(btn('cancel', '取消', 'danger-text'));
   a.push(btn('detail', '詳情'));
   return a.join('');
 }
@@ -222,11 +222,14 @@ async function taskAct(action, id) {
       });
       return null;
     }
-    case 'pause': return act(() => api.post(`/api/tasks/${id}/pause`), '已暫停');
+    case 'pause': {
+      if (t.status === 'running' && !confirm(`確定暫停任務 #${id}「${t.title}」？\n\n這件任務正在執行，會立刻中止；按「繼續」會從頭重新執行。這一輪已用的花費拿不到實際數字，會保守以本次預算上限計入（估計值）。`)) return null;
+      return act(() => api.post(`/api/tasks/${id}/pause`), '已暫停');
+    }
     case 'resume': return act(() => api.post(`/api/tasks/${id}/resume`), '已繼續');
     case 'retry': return act(() => api.post(`/api/tasks/${id}/retry`), '已重新排入執行');
     case 'cancel':
-      if (!confirm(`確定取消任務 #${id}「${t.title}」？`)) return null;
+      if (!confirm(`確定取消任務 #${id}「${t.title}」？${t.status === 'running' ? '\n\n這件任務正在執行，會立刻中止。這一輪已用的花費拿不到實際數字，會保守以本次預算上限計入（估計值）。' : ''}`)) return null;
       return act(() => api.post(`/api/tasks/${id}/cancel`), '已取消');
     case 'priority': {
       const body = openModal(`調整優先順序 #${id}`, `<form class="form" id="prioForm"><label>優先順序<select name="priority">${[1, 2, 3].map((p) => `<option value="${p}" ${p === t.priority ? 'selected' : ''}>${PRIORITY_LABEL[p]}</option>`).join('')}</select></label><button class="btn primary">儲存</button></form>`);
@@ -607,8 +610,8 @@ async function showDailyReport({ markVisit = false } = {}) {
   openModal(`每日簡報｜${r.today}`, `
     <div class="briefing">${r.briefing.map((l) => `<p>${esc(l)}</p>`).join('')}</div>
     ${r.sinceIso ? sec(`你上次來（${fmtTime(r.sinceIso)}）之後的新交付`, r.newDeliverables, (d) => `<li><button class="btn sm" type="button" data-view-file="${d.id}">查看</button> ${esc(d.path)}（任務 #${d.taskId}）</li>`) : '<p class="hint">這是第一次登入，之後會列出「上次登入後的新成果」。</p>'}
-    ${sec('1. 昨天完成', r.completedYesterday, tl)}
-    ${sec('2. 今天已完成', r.completedToday, tl)}
+    ${sec('1. 昨天交付（狀態欄標示是否已驗收）', r.completedYesterday, tl)}
+    ${sec('2. 今天已交付（狀態欄標示是否已驗收）', r.completedToday, tl)}
     ${sec('3. 正在執行', r.running, tl)}
     <h3>4. 誰在做什麼（${r.agentAssignments.length} 位有任務；${r.unassignedCount} 位目前沒有任務，不代表表現差）</h3>
     ${r.agentAssignments.length ? `<ul class="plain">${r.agentAssignments.slice(0, 15).map((a) => `<li><a href="#" data-open-agent="${esc(a.agentId)}">${esc(agentName(a.agentId))}</a>：${a.tasks.map((t) => `${esc(t.title)}（${esc(t.statusLabel)}）`).join('、')}</li>`).join('')}</ul>` : '<p class="empty">目前沒有人有任務</p>'}

@@ -12,11 +12,11 @@ const floorY = (f) => (f - 1) * FLOOR_GAP;
 
 export const STATUS_COLORS = {
   working: '#2f7ff0', meeting: '#8b5cf6', waiting_approval: '#f5a524', waiting: '#f97316',
-  offline: '#6b7280', unknown: '#94a3b8', error: '#e5484d', done: '#2fb35a', idle: null,
+  retrying: '#f97316', budget: '#f5a524', queued: '#60a5fa', offline: '#6b7280', unknown: '#94a3b8', error: '#e5484d', done: '#2fb35a', idle: null,
 };
 const SCREEN_COLORS = {
   working: '#7cc4ff', meeting: '#1f2937', waiting_approval: '#ffd166', waiting: '#fdba74',
-  offline: '#0f172a', unknown: '#334155', error: '#ff7b7b', done: '#86efac', idle: '#2b3a55',
+  retrying: '#fdba74', budget: '#ffd166', queued: '#bfdbfe', offline: '#0f172a', unknown: '#334155', error: '#ff7b7b', done: '#86efac', idle: '#2b3a55',
 };
 const SKIN = ['#f1c9a5', '#e0ac85', '#c68863', '#8d5b3e', '#f6d7bd', '#d9a066'];
 const OFFLINE_BODY = '#9aa0a6';
@@ -556,7 +556,7 @@ export class Office3D {
           P.armL.rotation.x = -0.5; P.armR.rotation.x = -0.5;
         } else if (status === 'unknown') {
           P.head.rotation.z = 0.3; P.armL.rotation.x = -0.6; P.armR.rotation.x = -0.6;
-        } else if (status === 'waiting') {
+        } else if (['waiting', 'retrying', 'budget', 'queued'].includes(status)) {
           P.armL.rotation.x = -0.9; P.armR.rotation.x = -0.9;
           P.head.rotation.x = 0.2 + Math.sin(t * 0.9 + ph) * 0.1;
           P.head.rotation.y = Math.sin(t * 0.5 + ph) * 0.2;

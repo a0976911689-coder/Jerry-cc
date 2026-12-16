@@ -86,7 +86,9 @@ export class Monitor extends EventEmitter {
       return a ? { ...t, currentTool: a.tool, currentToolAt: a.at } : t;
     });
     const dispatchable = Boolean(settings.executorEnabled && !settings.emergencyStop && this.scheduler.executorAvailable);
-    const office = buildOffice(this.registry.agents, this.lastRuns, { now: nowMs, timeZone: this.config.timeZone, tasks, dispatchable });
+    const b = this.scheduler.budgetState();
+    const budgetBlocked = b.remainingUsd < Math.min(0.5, Number(settings.taskBudgetUsd) || 0.5);
+    const office = buildOffice(this.registry.agents, this.lastRuns, { now: nowMs, timeZone: this.config.timeZone, tasks, dispatchable, budgetBlocked });
     const problems = [...this.registry.problems, ...(this.fileErrors || []).map((e) => ({ file: e.file, reason: `紀錄檔讀取失敗：${e.reason}` }))];
     const unread = this.db.prepare('SELECT COUNT(*) AS n FROM notifications WHERE read = 0').get().n;
     this.snapshot = {

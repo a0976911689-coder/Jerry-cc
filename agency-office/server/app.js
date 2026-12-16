@@ -222,10 +222,13 @@ export function createApp(monitor, { allowedHosts = ['localhost', '127.0.0.1', '
     });
   });
   on('POST', '/api/visit', () => {
+    // 30 分鐘內重新整理頁面算同一次來訪，「上次來之後」的比較基準不會被洗掉
     const s = getSettings(db);
-    setSetting(db, 'previousVisitAt', s.lastVisitAt);
-    setSetting(db, 'lastVisitAt', new Date(monitor.now()).toISOString());
-    return { previousVisitAt: s.lastVisitAt };
+    const nowMs = monitor.now();
+    const sameVisit = s.lastVisitAt && nowMs - Date.parse(s.lastVisitAt) < 30 * 60000;
+    if (!sameVisit) setSetting(db, 'previousVisitAt', s.lastVisitAt);
+    setSetting(db, 'lastVisitAt', new Date(nowMs).toISOString());
+    return { previousVisitAt: sameVisit ? s.previousVisitAt : s.lastVisitAt };
   });
   on('GET', '/api/performance', (_, q) => {
     const period = q.get('period') || 'week';
