@@ -1,0 +1,25 @@
+{
+  "name": "ai-agency-office",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "AI Agency Office：AI 子代理虛擬公司營運管理系統",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node --no-warnings server/index.js",
+    "scan": "node --no-warnings server/cli-scan.js",
+    "test": "node --no-warnings --test test/*.test.js",
+    "build:app": "node scripts/build-mcp-app.mjs",
+    "mcp": "node integrations/claude/mcp-server.mjs",
+    "open": "node integrations/claude/office-cli.mjs open",
+    "install-claude": "node scripts/install-claude.mjs"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.10"
+  }
+}

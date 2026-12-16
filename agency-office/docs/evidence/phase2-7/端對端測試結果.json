@@ -1,0 +1,162 @@
+{
+  "at": "2026-12-16T01:39:00.846Z",
+  "passed": 31,
+  "total": 31,
+  "results": [
+    {
+      "name": "開啟時自動顯示每日簡報",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "3D 畫布存在",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "每位員工都有 3D 人物",
+      "ok": true,
+      "detail": "282 位"
+    },
+    {
+      "name": "從表單派工後，任務出現在清單",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "派工後員工狀態變成「執行中」",
+      "ok": true,
+      "detail": "執行中"
+    },
+    {
+      "name": "員工面板顯示名稱與狀態",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "3D 人物頭上顯示工作中名牌（依真實工具：搜尋資料中／撰寫中）",
+      "ok": true,
+      "detail": "Frontend Developer・搜尋資料中"
+    },
+    {
+      "name": "細分動作來自真實工具呼叫（假執行器先回報 Grep）",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "按下警告後老闆出發去訓話",
+      "ok": true,
+      "detail": "going"
+    },
+    {
+      "name": "老闆走到員工面前，顯示訓話對話框",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "警告記錄在老闆操作紀錄",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "任務完成後有成果檔案（附指紋）",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "驗收通過",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "成果展示區出現交付成果",
+      "ok": true,
+      "detail": "3 件"
+    },
+    {
+      "name": "交付物內容可在網頁查看",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "會議開始後與會者狀態為「開會中」",
+      "ok": true,
+      "detail": "Content Creator、Data Engineer、UI Designer"
+    },
+    {
+      "name": "與會者搭電梯走到 1F 會議室",
+      "ok": true,
+      "detail": "1,1"
+    },
+    {
+      "name": "會議跑完四個階段並做出決議",
+      "ok": true,
+      "detail": "done"
+    },
+    {
+      "name": "會議產生的任務等待老闆批准",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "批准前顯示完整內容，並標示是自動產生的任務",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "只按「批准」不會直接執行，要再按確認",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "確認後才批准",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "執行失敗的任務會重試並留下錯誤原因",
+      "ok": true,
+      "detail": "失敗"
+    },
+    {
+      "name": "緊急停止啟動",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "解除緊急停止",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "績效表只列有資料的員工，其餘標尚未評估",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "通知中心有紀錄",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "設定可以儲存",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "在 3D 畫面點人物可以打開員工面板",
+      "ok": true,
+      "detail": "Backend Architect"
+    },
+    {
+      "name": "手機版沒有水平捲動",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "瀏覽器沒有任何錯誤",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}
