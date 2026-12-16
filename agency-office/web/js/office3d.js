@@ -5,6 +5,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import {
   FLOORS, ZONES, ELEVATOR, FLOOR_W, FLOOR_D, DEPT_COLORS,
   assignSeats, meetingSeats, meetingTable, ceoSpot,
+  ceoVisitorSpots, loungeSofas, loungeSeats, whiteboard, whiteboardSpot,
 } from './layout.js';
 
 const FLOOR_GAP = 14;
@@ -18,6 +19,18 @@ const SCREEN_COLORS = {
   working: '#7cc4ff', meeting: '#1f2937', waiting_approval: '#ffd166', waiting: '#fdba74',
   retrying: '#fdba74', budget: '#ffd166', queued: '#bfdbfe', paused: '#334155', offline: '#0f172a', unknown: '#334155', error: '#ff7b7b', done: '#86efac', idle: '#2b3a55',
 };
+// 動作節奏（秒）
+const SIT_RATE = 2.4; // 坐下／起身每秒的進度，約 0.4 秒完成一次
+const DELIVER_LABEL = '已交付，待老闆驗收'; // 只代表「已交付」，不是驗收通過
+const DELIVER_HOLD = 4; // 在 CEO 桌前遞交的停留時間
+const SUMMON_HOLD = 6; // 被召見時站著報告的時間
+const LOUNGE_MAX = 6; // 同時在休息區的人數上限
+const SPEAK_TURN = 6; // 會議中每人發言的輪替秒數
+
+const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const smooth = (x) => { const k = clamp(x, 0, 1); return k * k * (3 - 2 * k); };
+
 const SKIN = ['#f1c9a5', '#e0ac85', '#c68863', '#8d5b3e', '#f6d7bd', '#d9a066'];
 const OFFLINE_BODY = '#9aa0a6';
 
@@ -63,6 +76,14 @@ export class Office3D {
     this.clock = new THREE.Clock();
     this.system = null;
     this.showcaseTasks = [];
+    // 依真實事件觸發的「走動任務」（交付、被召見、休息）所使用的站位
+    this.slots = { ceo: new Map(), lounge: new Map() };
+    this.meetingPlan = { writerId: null, seated: [], targets: new Map() };
+    this.runningMeeting = null;
+    // 今日已交付的員工要在「已交付」狀態維持多久後，才可能去休息區（秒；另加每人錯開的隨機延遲）
+    this.loungeMinDoneSec = 360;
+    this.loungeStagger = 600;
+    this.nextBreakCheck = 0;
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -189,7 +210,7 @@ export class Office3D {
     for (let i = 0; i < 3; i++) { const p = this.plant(); p.position.set(rc.x0 + 2 + i * 5, 0, rc.z1 - 2); g1.add(p); }
     // 休息區
     const lg = zone('lounge');
-    for (const [x, z, r] of [[lg.x0 + 4, lg.z0 + 6, 0], [lg.x0 + 11, lg.z0 + 6, 0], [lg.x0 + 7.5, lg.z0 + 12, Math.PI]]) {
+    for (const { x, z, r } of loungeSofas()) {
       const sofa = this.sofa(); sofa.position.set(x, 0, z); sofa.rotation.y = r; g1.add(sofa);
     }
     const table = box(3, 0.45, 1.6, '#a07f5f'); table.position.set(lg.x0 + 7.5, 0.22, lg.z0 + 9); g1.add(table);
@@ -202,6 +223,7 @@ export class Office3D {
     for (const s of meetingSeats(16)) {
       const c = this.chair(); c.position.set(s.x, 0, s.z); c.rotation.y = s.facing; g1.add(c);
     }
+    this.buildWhiteboard(g1);
     // CEO 室
     const ce = zone('ceo');
     const cs = ceoSpot();
@@ -247,6 +269,83 @@ export class Office3D {
     const bar = box(8, 1.0, 1.2, '#9c8467'); bar.position.set(pt.x0 + 6, 0.5, pt.z0 + 6); g3.add(bar);
     const fridge = box(1.2, 2.2, 1.0, '#dfe3e8'); fridge.position.set(pt.x1 - 2, 1.1, pt.z0 + 2.5); g3.add(fridge);
     for (const gid of [2, 3]) { const p = this.plant(); p.position.set(-24, 0, 20); this.floorGroups.get(gid).add(p); }
+  }
+
+  /** 會議室白板：內容是「真實進行中會議」的標題與階段，由站在白板前的人逐字寫上去 */
+  buildWhiteboard(g1) {
+    const wb = whiteboard();
+    const frame = box(wb.w + 0.16, wb.h + 0.16, 0.08, '#9aa3ad'); frame.position.set(wb.x, 1.05 + wb.h / 2, wb.z); g1.add(frame);
+    for (const dx of [-wb.w / 2 + 0.3, wb.w / 2 - 0.3]) { const leg = box(0.08, 1.05, 0.08, '#7b848e'); leg.position.set(wb.x + dx, 0.525, wb.z); g1.add(leg); }
+    const tray = box(wb.w * 0.6, 0.05, 0.16, '#7b848e'); tray.position.set(wb.x, 1.04, wb.z + 0.1); g1.add(tray);
+    const canvas = document.createElement('canvas');
+    canvas.width = 1024; canvas.height = 442;
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    const surface = new THREE.Mesh(new THREE.PlaneGeometry(wb.w, wb.h), new THREE.MeshBasicMaterial({ map: tex }));
+    surface.position.set(wb.x, 1.05 + wb.h / 2, wb.z + 0.045);
+    g1.add(surface);
+    this.board = { canvas, ctx: canvas.getContext('2d'), tex, lines: [], written: 0, drawn: -1, meetingId: null, cursor: { fx: 0.1, line: 0 } };
+    this.drawBoard();
+  }
+
+  /** 依目前已寫出的字數重畫白板 */
+  drawBoard() {
+    const b = this.board;
+    const { ctx, canvas } = b;
+    ctx.fillStyle = '#fbfcfd';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    const font = (px) => `600 ${px}px "Noto Sans TC","PingFang TC","Microsoft JhengHei","WenQuanYi Zen Hei",sans-serif`;
+    ctx.textBaseline = 'top';
+    if (!b.lines.length) {
+      ctx.font = font(40);
+      ctx.fillStyle = '#c3c9d1';
+      ctx.fillText('會議白板（目前沒有進行中的會議）', 40, 36);
+      b.cursor = { fx: 0.1, line: 0 };
+    } else {
+      let left = Math.floor(b.written);
+      const colors = ['#1d4ed8', '#111827', '#b91c1c', '#047857'];
+      b.cursor = { fx: 0.06, line: 0 };
+      b.lines.forEach((line, li) => {
+        const size = li === 0 ? 60 : 46;
+        ctx.font = font(size);
+        ctx.fillStyle = colors[li % colors.length];
+        const n = Math.max(0, Math.min(line.length, left));
+        left -= n;
+        const part = line.slice(0, n);
+        const y = 34 + li * 92;
+        ctx.fillText(part, 40, y);
+        if (n > 0) b.cursor = { fx: (40 + ctx.measureText(part).width) / canvas.width, line: li };
+        if (li === 0 && n === line.length) { ctx.fillRect(40, y + size + 8, ctx.measureText(line).width, 4); }
+      });
+    }
+    b.drawn = Math.floor(b.written);
+    b.tex.needsUpdate = true;
+  }
+
+  /** 白板內容跟著真實會議資料變；只有在有人站在白板前時才會「寫」出新字 */
+  updateBoard(dt) {
+    const b = this.board;
+    if (!b) return;
+    const m = this.runningMeeting;
+    const cut = (x, n) => (x.length > n ? `${x.slice(0, n - 1)}…` : x);
+    const lines = m ? [cut(`#${m.id} ${m.title || ''}`, 18), cut(m.phaseLabel || '', 22), `與會 ${(m.participants || []).length} 人・裁決：${cut(String(m.directorId || '—'), 12)}`] : [];
+    const id = m ? m.id : null;
+    if (id !== b.meetingId) { b.meetingId = id; b.written = 0; b.drawn = -1; }
+    if (lines.join('\n') !== b.lines.join('\n')) {
+      // 階段改變時，已寫的部分保留，從變動的那一行開始補寫
+      let keep = 0;
+      for (let i = 0; i < lines.length; i++) { if (lines[i] === b.lines[i]) keep += lines[i].length; else break; }
+      b.written = Math.min(b.written, keep);
+      b.lines = lines;
+      b.drawn = -1;
+    }
+    const total = b.lines.reduce((s2, l) => s2 + l.length, 0);
+    const w = this.meetingPlan.writerId && this.agents.get(this.meetingPlan.writerId);
+    const writing = w && w.status === 'meeting' && !w.path.length && w.floorNow === 1 && w.sit <= 0.01;
+    if (writing && b.written < total) b.written = Math.min(total, b.written + dt * 5);
+    b.writing = writing && b.written < total;
+    if (Math.floor(b.written) !== b.drawn) this.drawBoard();
   }
 
   plant() {
@@ -305,6 +404,11 @@ export class Office3D {
       armR: mk(new THREE.BoxGeometry(0.13, 0.52, 0.15).translate(0, -0.26, 0), lambert()),
       marker: mk(new THREE.OctahedronGeometry(0.17), new THREE.MeshBasicMaterial({ color: '#ffffff' })),
       ring: mk(new THREE.RingGeometry(0.55, 0.7, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.9, side: THREE.DoubleSide })),
+      // 道具（全員共用同一個 InstancedMesh，不增加每人的 draw call）：
+      // book = 攤開的文件／書本，也當成遞交用的資料夾；leaf = 正在翻的那一頁；pen = 白板筆
+      book: mk(new THREE.BoxGeometry(0.44, 0.03, 0.31), new THREE.MeshLambertMaterial({ color: '#ffffff', map: this.paperTexture(true) })),
+      leaf: mk(new THREE.PlaneGeometry(0.2, 0.29).rotateX(-Math.PI / 2).translate(0.1, 0.018, 0), new THREE.MeshLambertMaterial({ color: '#ffffff', map: this.paperTexture(false), side: THREE.DoubleSide })),
+      pen: mk(new THREE.BoxGeometry(0.045, 0.17, 0.045), new THREE.MeshLambertMaterial({ color: '#1e40af' })),
     };
     this.furniture = {
       desk: mk(new THREE.BoxGeometry(1.4, 0.75, 0.7), new THREE.MeshLambertMaterial({ color: '#c7a77f' })),
@@ -319,8 +423,32 @@ export class Office3D {
     // 用一組骨架物件計算每個部位的矩陣
     this.rig = new THREE.Object3D();
     this.parts = {};
-    for (const k of ['body', 'head', 'legL', 'legR', 'armL', 'armR', 'marker', 'ring']) { this.parts[k] = new THREE.Object3D(); this.rig.add(this.parts[k]); }
+    for (const k of Object.keys(this.people)) this.parts[k] = new THREE.Object3D();
+    for (const k of Object.keys(this.parts)) {
+      // 翻頁掛在書本上（以書脊為軸旋轉），白板筆掛在右手末端
+      const parent = k === 'leaf' ? this.parts.book : k === 'pen' ? this.parts.armR : this.rig;
+      parent.add(this.parts[k]);
+    }
     this.layoutDirty = true;
+  }
+
+  /** 紙張貼圖：米白底加灰色文字線；spread=true 時是左右兩頁攤開的樣子 */
+  paperTexture(spread) {
+    const key = spread ? '_paperSpread' : '_paperLeaf';
+    if (this[key]) return this[key];
+    const c = document.createElement('canvas');
+    c.width = 128; c.height = 96;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = spread ? '#f6efdc' : '#ffffff';
+    ctx.fillRect(0, 0, 128, 96);
+    ctx.fillStyle = '#9aa3ae';
+    const cols = spread ? [[8, 56], [72, 120]] : [[10, 118]];
+    for (const [a, b2] of cols) for (let y = 12; y < 88; y += 9) ctx.fillRect(a, y, (b2 - a) * (0.6 + ((y * 7) % 5) / 12), 3);
+    if (spread) { ctx.fillStyle = '#8d6e4a'; ctx.fillRect(62, 0, 4, 96); }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    this[key] = tex;
+    return tex;
   }
 
   /** 由後端快照更新（不做任何推測，狀態直接取自 snapshot.agents[].status） */
@@ -338,7 +466,7 @@ export class Office3D {
         const seat = seats.get(id);
         let st = this.agents.get(id);
         if (!st) {
-          st = { id, pos: new THREE.Vector3(seat.x, floorY(seat.floor), seat.z), floorNow: seat.floor, path: [], facing: seat.facing, phase: hash(id) * 10, skin: SKIN[Math.floor(hash(id + 's') * SKIN.length)], arrived: true };
+          st = { id, pos: new THREE.Vector3(seat.x, floorY(seat.floor), seat.z), floorNow: seat.floor, path: [], facing: seat.facing, phase: hash(id) * 10, skin: SKIN[Math.floor(hash(id + 's') * SKIN.length)], arrived: true, sit: 1, errand: null };
           this.agents.set(id, st);
         }
         st.idx = idx;
@@ -347,18 +475,47 @@ export class Office3D {
       this.writeFurniture();
       this.layoutDirty = false;
     }
-    // 會議座位依真實「開會中」的員工分配
+    // 會議座位依真實「開會中」的員工分配；一人站到白板前書寫（技術總監優先，否則第一位與會者）
+    const now = this.clock.elapsedTime;
     const inMeeting = agents.filter((a) => a.status === 'meeting').map((a) => a.id).sort();
+    const running = (snap.meetings || []).find((m) => m.status === 'running') || null;
+    this.runningMeeting = running;
+    let writerId = null;
+    if (inMeeting.length) {
+      if (running && inMeeting.includes(running.directorId)) writerId = running.directorId;
+      else writerId = (running && (running.participants || []).find((x) => inMeeting.includes(x))) || inMeeting[0];
+    }
+    const seated = inMeeting.filter((x) => x !== writerId);
     const mseats = meetingSeats(16);
+    const targets = new Map();
+    if (writerId) targets.set(writerId, whiteboardSpot());
+    seated.slice(0, mseats.length).forEach((x, i) => targets.set(x, { floor: 1, ...mseats[i], approach: 1 }));
+    this.meetingPlan = { writerId, seated: seated.slice(0, mseats.length), targets };
+    // 每位員工最近一件交付（待驗收／已驗收）的任務，用來判斷剛交付的是不是會議任務
+    const lastDelivered = new Map();
+    for (const tk of snap.tasks || []) {
+      if (tk.status !== 'review' && tk.status !== 'accepted') continue;
+      const cur = lastDelivered.get(tk.agentId);
+      if (!cur || String(tk.finishedAt) > String(cur.finishedAt)) lastDelivered.set(tk.agentId, tk);
+    }
     for (const a of agents) {
       const st = this.agents.get(a.id);
+      const prevStatus = st.status;
       st.data = a;
       st.status = a.status;
-      const mi = inMeeting.indexOf(a.id);
-      const target = a.status === 'meeting' && mi >= 0 && mi < mseats.length
-        ? { floor: 1, ...mseats[mi] }
-        : { floor: st.seat.floor, x: st.seat.x, z: st.seat.z, facing: st.seat.facing };
-      this.routeTo(st, target);
+      // 「今日已交付」開始的時間：用來安排偶爾去休息區（只有真的處於 done 才算）
+      if (a.status === 'done' && prevStatus !== 'done') { st.doneSince = now; st.nextBreakAt = null; }
+      else if (a.status !== 'done') st.doneSince = null;
+      // 交付偵測：taskStats.delivered 比上一次快照多，代表剛交付一件任務（第一次快照只記錄、不觸發）
+      const delivered = a.taskStats ? a.taskStats.delivered : undefined;
+      if (Number.isFinite(delivered) && Number.isFinite(st.prevDelivered) && delivered > st.prevDelivered) {
+        // 會議各階段的產出是交給會議（技術總監）的，不是交給老闆，所以不走去 CEO 室
+        const lt = lastDelivered.get(a.id);
+        if (!(lt && lt.meetingId)) this.onDelivered(st, now);
+      }
+      if (Number.isFinite(delivered)) st.prevDelivered = delivered;
+      this.checkErrand(st);
+      this.retarget(st);
       const p = this.people;
       const bodyColor = a.status === 'offline' ? OFFLINE_BODY : DEPT_COLORS[a.department && a.department.id] || DEPT_COLORS.specialist;
       p.body.setColorAt(st.idx, new THREE.Color(bodyColor));
@@ -409,21 +566,134 @@ export class Office3D {
   routeTo(st, target) {
     const key = `${target.floor}:${target.x.toFixed(2)}:${target.z.toFixed(2)}`;
     if (st.targetKey === key) return;
+    const prev = st.target;
     st.targetKey = key;
     st.target = target;
     if (st.floorNow === target.floor && Math.hypot(st.pos.x - target.x, st.pos.z - target.z) < 0.05 && !st.path.length) return;
     const path = [];
     const here = st.floorNow;
-    // 先從座位後退一步再走
-    path.push({ x: st.pos.x, z: st.pos.z - 1.0, floor: here });
+    // 原本坐著／站定的人：先沿原本的方向退一步離開座位（座位往背後、沙發往正前方）
+    if (!st.path.length) {
+      const back = prev && prev.approach ? prev.approach : 1;
+      path.push({ x: st.pos.x - Math.sin(st.facing) * back, z: st.pos.z - Math.cos(st.facing) * back, floor: here });
+    }
     if (here !== target.floor) {
       path.push({ x: ELEVATOR.x + 1, z: ELEVATOR.z, floor: here });
       path.push({ x: ELEVATOR.x + 1, z: ELEVATOR.z, floor: target.floor, vertical: true });
     }
-    path.push({ x: target.x, z: target.z - 1.0, floor: target.floor });
+    const ap = target.approach || 1;
+    path.push({ x: target.x - Math.sin(target.facing || 0) * ap, z: target.z - Math.cos(target.facing || 0) * ap, floor: target.floor });
     path.push({ x: target.x, z: target.z, floor: target.floor, final: true });
     st.path = path;
     st.arrived = false;
+  }
+
+  seatTarget(st) {
+    return { floor: st.seat.floor, x: st.seat.x, z: st.seat.z, facing: st.seat.facing, approach: 1 };
+  }
+
+  /** 依真實狀態決定這個人現在該在哪裡：開會 > 走動任務（交付／召見／休息） > 自己的座位 */
+  retarget(st) {
+    let target;
+    if (st.status === 'meeting' && this.meetingPlan.targets.has(st.id)) target = this.meetingPlan.targets.get(st.id);
+    else if (st.errand && st.errand.phase !== 'returning') target = st.errand.spot;
+    else target = this.seatTarget(st);
+    this.routeTo(st, target);
+  }
+
+  // ---------------- 走動任務（全部由真實事件觸發） ----------------
+  takeSlot(pool, id) {
+    const used = this.slots[pool];
+    const spots = pool === 'ceo' ? ceoVisitorSpots() : loungeSeats();
+    for (let i = 0; i < spots.length; i++) if (!used.has(i)) { used.set(i, id); return { ...spots[i], pool, slot: i }; }
+    return null;
+  }
+
+  releaseSlot(st) {
+    const sp = st.errand && st.errand.spot;
+    if (sp && this.slots[sp.pool].get(sp.slot) === st.id) this.slots[sp.pool].delete(sp.slot);
+  }
+
+  startErrand(st, kind, { label = '', hold = 4 } = {}) {
+    if (st.errand) this.endErrand(st, { quiet: true });
+    const spot = this.takeSlot(kind === 'lounge' ? 'lounge' : 'ceo', st.id);
+    if (!spot) return false;
+    st.errand = { kind, label, hold, phase: 'going', spot, start: 0, until: 0 };
+    this.retarget(st);
+    return true;
+  }
+
+  /** 結束走動任務並回座；quiet=true 時直接取消（不留「回程」階段） */
+  endErrand(st, { quiet = false } = {}) {
+    if (!st.errand) return;
+    this.releaseSlot(st);
+    if (quiet) st.errand = null;
+    else st.errand.phase = 'returning';
+    this.retarget(st);
+  }
+
+  /** 剛交付一件任務：起身把成果送到 CEO 桌前（若正在被訓話，等訓話結束再去） */
+  onDelivered(st, now) {
+    if (st.scoldUntil && now < st.scoldUntil) { st.pendingDeliver = true; return; }
+    this.tryDeliver(st);
+  }
+
+  tryDeliver(st) {
+    st.pendingDeliver = false;
+    // 已經接著做下一件（working）或在開會：不離開，直接留在原位工作
+    if (st.status === 'working' || st.status === 'meeting') return;
+    this.startErrand(st, 'deliver', { label: DELIVER_LABEL, hold: DELIVER_HOLD });
+  }
+
+  /** 狀態改變時檢查走動任務是否該中止（例如：又開始工作就直接回座） */
+  checkErrand(st) {
+    const e = st.errand;
+    if (!e || e.phase === 'returning') return;
+    if (st.status === 'meeting') return this.endErrand(st, { quiet: true });
+    if (e.kind === 'deliver' && st.status === 'working') return this.endErrand(st, { quiet: true });
+    if (e.kind === 'lounge' && st.status !== 'done') return this.endErrand(st, { quiet: true });
+    return undefined;
+  }
+
+  /**
+   * 老闆要求回報（員工面板「要求回報」成功後由 main.js 呼叫）：
+   * 員工走到 CEO 桌前站著，頭上顯示 label，幾秒後回座。開會中的人不會被叫離會議室。
+   */
+  summon(agentId, label = '被老闆召見') {
+    const st = this.agents.get(agentId);
+    if (!st || st.status === 'meeting') return false;
+    return this.startErrand(st, 'summon', { label, hold: SUMMON_HOLD });
+  }
+
+  /** 每一格推進走動任務的階段：前往 → 停留 → 回座 */
+  updateErrands(t) {
+    let lounging = 0;
+    for (const st of this.agents.values()) {
+      if (st.pendingDeliver && !(st.scoldUntil && t < st.scoldUntil)) this.tryDeliver(st);
+      const e = st.errand;
+      if (!e) continue;
+      if (e.kind === 'lounge' && e.phase !== 'returning') lounging++;
+      if (e.phase === 'going' && !st.path.length && st.floorNow === e.spot.floor) { e.phase = 'at'; e.start = t; e.until = t + e.hold; }
+      else if (e.phase === 'at' && t >= e.until) this.endErrand(st);
+      else if (e.phase === 'returning' && !st.path.length) st.errand = null;
+    }
+    // 休息區：每 4 秒最多讓一位「今日已交付、目前沒有任務」的人起身去休息，同時最多 LOUNGE_MAX 人
+    if (t < this.nextBreakCheck) return;
+    this.nextBreakCheck = t + 4;
+    if (lounging >= LOUNGE_MAX) return;
+    const cands = [];
+    for (const st of this.agents.values()) {
+      if (st.status !== 'done' || st.doneSince == null || st.errand || st.pendingDeliver || st.path.length) continue;
+      if (st.scoldUntil && t < st.scoldUntil) continue;
+      if (st.id === this.selectedId || st.id === this.followId || st.id === this.hoverId) continue;
+      const due = st.nextBreakAt != null ? st.nextBreakAt : st.doneSince + this.loungeMinDoneSec + hash(`${st.id}b`) * this.loungeStagger;
+      if (t >= due) cands.push(st);
+    }
+    if (!cands.length) return;
+    const st = cands[Math.floor(Math.random() * cands.length)];
+    if (this.startErrand(st, 'lounge', { label: '休息中（今日已交付）', hold: 20 + Math.random() * 20 })) {
+      st.nextBreakAt = t + 600 + Math.random() * 900;
+    }
   }
 
   stepAlong(obj, dt, speed) {
@@ -452,7 +722,8 @@ export class Office3D {
   frame() {
     const dt = Math.min(this.clock.getDelta(), 0.1);
     const t = this.clock.elapsedTime;
-    if (this.people) this.animatePeople(dt, t);
+    if (this.people) { this.updateErrands(t); this.animatePeople(dt, t); }
+    this.updateBoard(dt);
     this.animateBoss(dt, t);
     this.animateLeds(t);
     if (this.followId && this.agents.has(this.followId)) {
@@ -476,26 +747,52 @@ export class Office3D {
     return this.floor === 0 || Math.round(st.pos.y / FLOOR_GAP) + 1 === this.floor;
   }
 
+  /** 會議中輪到發言的人：已入座的與會者依序每 SPEAK_TURN 秒輪一次 */
+  currentSpeaker(t) {
+    const list = this.meetingPlan.seated.filter((id) => {
+      const st = this.agents.get(id);
+      return st && st.status === 'meeting' && !st.path.length && st.floorNow === 1;
+    });
+    if (list.length < 2) return null; // 只有一個人坐著時沒有「輪流」可言
+    return list[Math.floor(t / SPEAK_TURN) % list.length];
+  }
+
   animatePeople(dt, t) {
     const P = this.parts;
     const rig = this.rig;
     const hidden = new THREE.Matrix4().makeScale(0, 0, 0);
+    const speakerId = this.currentSpeaker(t);
+    const speaker = speakerId ? this.agents.get(speakerId) : null;
+    const board = this.board;
     for (const st of this.agents.values()) {
       const i = st.idx;
-      const walking = st.path.length > 0;
-      if (walking) {
-        if (this.stepAlong(st, dt, 7)) st.arrived = true;
+      const status = st.status;
+      const scolded = st.scoldUntil && t < st.scoldUntil && st.scoldStarted;
+      const er = st.errand;
+      const atErrand = er && er.phase === 'at';
+      const lounging = atErrand && er.kind === 'lounge';
+      const inMeetingSpot = status === 'meeting' && !st.path.length && this.meetingPlan.targets.has(st.id);
+      const role = inMeetingSpot ? (st.id === this.meetingPlan.writerId ? 'writer' : st.id === speakerId ? 'speaker' : 'listener') : null;
+      // 坐下與起身：sit 在 0（站）與 1（坐）之間平滑變化，不再瞬間切換姿勢
+      const wantSit = !st.path.length && !scolded && status !== 'waiting_approval'
+        && !(atErrand && !lounging) && role !== 'writer' && role !== 'speaker';
+      if (st.sit == null) st.sit = 1;
+      st.sit += clamp((wantSit ? 1 : 0) - st.sit, -dt * SIT_RATE, dt * SIT_RATE);
+      let walking = false;
+      if (st.path.length) {
+        // 要先完全站起來才開始走
+        if (st.sit <= 0.001) { walking = true; if (this.stepAlong(st, dt, 7)) st.arrived = true; }
       } else if (st.target) {
-        st.facing = st.target.facing;
+        st.facing += wrapAngle((st.target.facing || 0) - st.facing) * Math.min(1, dt * 10);
       }
       if (!this.visibleFloor(st)) {
         for (const k of Object.keys(P)) this.people[k].setMatrixAt(i, hidden);
         continue;
       }
       const ph = st.phase;
-      const status = st.status;
-      const scolded = st.scoldUntil && t < st.scoldUntil && st.scoldStarted;
-      let sitting = !walking && !scolded && status !== 'waiting_approval';
+      const s = st.sit;
+      const seated = s >= 0.999;
+      const standing = s <= 0.001;
       // 預設姿勢
       rig.position.copy(st.pos);
       rig.rotation.set(0, st.facing, 0);
@@ -507,32 +804,102 @@ export class Office3D {
       P.armL.rotation.set(0, 0, 0.06); P.armR.rotation.set(0, 0, -0.06);
       P.marker.position.set(0, 2.0 + Math.sin(t * 3 + ph) * 0.08, 0); P.marker.rotation.set(0, t * 2, 0); P.marker.scale.setScalar(STATUS_COLORS[status] ? 1 : 0);
       P.ring.position.set(0, 0.05, 0); P.ring.scale.setScalar(this.selectedId === st.id ? 1 : this.hoverId === st.id ? 0.85 : 0);
+      P.book.position.set(0, 0, 0); P.book.rotation.set(0, 0, 0); P.book.scale.setScalar(0);
+      P.leaf.position.set(0, 0, 0); P.leaf.rotation.set(0, 0, 0); P.leaf.scale.setScalar(1);
+      P.pen.position.set(0, -0.55, 0.03); P.pen.rotation.set(0, 0, 0); P.pen.scale.setScalar(0);
 
       if (walking) {
-        const s = Math.sin(t * 9 + ph);
-        P.legL.rotation.x = s * 0.6; P.legR.rotation.x = -s * 0.6;
-        P.armL.rotation.x = -s * 0.5; P.armR.rotation.x = s * 0.5;
+        const sw = Math.sin(t * 9 + ph);
+        P.legL.rotation.x = sw * 0.6; P.legR.rotation.x = -sw * 0.6;
+        P.armL.rotation.x = -sw * 0.5; P.armR.rotation.x = sw * 0.5;
         P.body.position.y += Math.abs(Math.cos(t * 9 + ph)) * 0.04;
-      } else if (scolded) {
-        // 被訓話：站起來低頭
-        P.head.rotation.x = 0.45;
-        P.body.rotation.x = 0.12;
-        P.armL.rotation.z = 0.02; P.armR.rotation.z = -0.02;
-      } else if (status === 'waiting_approval') {
-        // 舉手等老闆批准
-        P.armR.rotation.x = -2.9 + Math.sin(t * 5 + ph) * 0.15;
-        P.armR.rotation.z = -0.25 + Math.sin(t * 5 + ph) * 0.2;
-        P.head.rotation.y = Math.sin(t * 0.8 + ph) * 0.3;
+        if (er && er.kind === 'deliver' && er.phase === 'going') {
+          // 抱著成果資料夾走向 CEO 室
+          P.armR.rotation.set(-0.95, 0, -0.45);
+          P.book.scale.set(0.55, 1, 1); P.book.position.set(0.1, 0.95, 0.24); P.book.rotation.set(-1.35, 0, 0.1);
+          P.leaf.scale.setScalar(0);
+        }
+      } else if (!seated && !standing) {
+        // 坐下／起身的過渡：身體前傾、手撐著，腿慢慢收回或放下
+        const k = Math.sin(Math.PI * s);
+        P.body.rotation.x = 0.4 * k; P.body.position.z = 0.08 * k;
+        P.head.position.z = 0.1 * k; P.head.rotation.x = 0.15 * k;
+        P.armL.rotation.x = -0.3 - 0.45 * k; P.armR.rotation.x = -0.3 - 0.45 * k;
+      } else if (standing) {
+        if (scolded) {
+          // 被訓話：站起來低頭
+          P.head.rotation.x = 0.45;
+          P.body.rotation.x = 0.12;
+          P.armL.rotation.z = 0.02; P.armR.rotation.z = -0.02;
+        } else if (status === 'waiting_approval') {
+          // 舉手等老闆批准
+          P.armR.rotation.x = -2.9 + Math.sin(t * 5 + ph) * 0.15;
+          P.armR.rotation.z = -0.25 + Math.sin(t * 5 + ph) * 0.2;
+          P.head.rotation.y = Math.sin(t * 0.8 + ph) * 0.3;
+        } else if (atErrand && er.kind === 'deliver') {
+          // 遞交成果：雙手把資料夾遞向老闆，微微鞠躬
+          const k = smooth((t - er.start) / 1.0);
+          const bow = Math.sin(Math.PI * clamp((t - er.start - 0.6) / 1.6, 0, 1));
+          P.armL.rotation.set(-0.4 - 1.05 * k, 0, 0.28 * k); P.armR.rotation.set(-0.4 - 1.05 * k, 0, -0.28 * k);
+          P.book.scale.set(0.55, 1, 1); P.book.position.set(0, 0.68 + 0.38 * k, 0.22 + 0.34 * k); P.book.rotation.set(-1.2 * (1 - k), 0, 0);
+          P.leaf.scale.setScalar(0);
+          P.body.rotation.x = 0.2 * bow; P.head.rotation.x = 0.15 + 0.2 * bow;
+        } else if (atErrand && er.kind === 'summon') {
+          // 被召見：拿著報告，低頭看一下、抬頭向老闆說明，右手偶爾比劃
+          const look = Math.sin(t * 1.4 + ph) > 0;
+          P.armL.rotation.set(-1.15, 0, 0.3);
+          P.armR.rotation.set(-1.15 - Math.max(0, Math.sin(t * 2.2 + ph)) * 0.5, 0, -0.3);
+          P.book.scale.setScalar(1); P.book.position.set(0, 0.98, 0.42); P.book.rotation.set(-0.95, 0, 0);
+          P.head.rotation.x = look ? 0.4 : -0.05;
+        } else if (role === 'writer') {
+          // 在白板前書寫：右手舉筆，沿著目前寫到的位置左右移動；偶爾回頭對大家說明
+          const cur = board ? board.cursor : { fx: 0.5, line: 0 };
+          const wb = whiteboard();
+          const ox = (0.5 - cur.fx) * wb.w * 0.8;
+          rig.position.x += Math.cos(st.facing) * ox; rig.position.z -= Math.sin(st.facing) * ox;
+          const turn = board && board.writing ? 0 : Math.max(0, Math.sin(t * 0.7 + ph)) ** 3;
+          const lift = -2.25 + cur.line * 0.22;
+          if (board && board.writing) {
+            P.armR.rotation.set(lift + Math.sin(t * 16 + ph) * 0.06, 0, -0.12 + Math.sin(t * 11) * 0.07);
+          } else {
+            P.armR.rotation.set(lift * (1 - turn) - 0.6 * turn, 0, -0.12);
+          }
+          P.pen.scale.setScalar(1);
+          P.armL.rotation.set(-0.25, 0, 0.1);
+          P.head.rotation.set(-0.08 + cur.line * 0.06, turn * 1.3, 0);
+          P.body.rotation.y = turn * 0.4;
+        } else if (role === 'speaker') {
+          // 輪到發言：站起來，雙手比劃，視線掃過整張桌子
+          P.armR.rotation.set(-1.25 + Math.sin(t * 2.6 + ph) * 0.35, 0, -0.35 + Math.sin(t * 1.7) * 0.2);
+          P.armL.rotation.set(-0.85 + Math.sin(t * 2.1 + ph + 1) * 0.3, 0, 0.3);
+          P.head.rotation.y = Math.sin(t * 0.9 + ph) * 0.6;
+          P.body.rotation.y = Math.sin(t * 0.9 + ph) * 0.15;
+        }
       }
-      if (sitting) {
-        rig.position.y -= 0.07;
-        P.legL.rotation.x = -Math.PI / 2; P.legR.rotation.x = -Math.PI / 2;
-        if (status === 'working' && st.activity === 'searching') {
-          // 搜尋資料：一手托腮、一手捲動，頭左右看螢幕
-          P.armL.rotation.set(-2.3, 0, 0.35);
-          P.armR.rotation.x = -1.15 + Math.sin(t * 4 + ph) * 0.06;
-          P.head.rotation.y = Math.sin(t * 1.4 + ph) * 0.35;
-          P.head.rotation.x = 0.05;
+      if (!standing && !walking) {
+        rig.position.y -= 0.07 * s;
+        P.legL.rotation.x = (-Math.PI / 2) * s; P.legR.rotation.x = (-Math.PI / 2) * s;
+      }
+      if (seated) {
+        if (lounging) {
+          // 休息區沙發：往後靠、放鬆、慢慢看看四周
+          P.body.rotation.x = -0.14; P.head.rotation.x = -0.05;
+          P.armL.rotation.set(-0.35, 0, 0.18); P.armR.rotation.set(-0.35, 0, -0.18);
+          P.body.scale.y = 1 + Math.sin(t * 1.2 + ph) * 0.015;
+          P.head.rotation.y = Math.sin(t * 0.25 + ph) * 0.5;
+        } else if (status === 'working' && st.activity === 'searching') {
+          // 閱讀文件：身體往後靠，雙手把攤開的文件舉到胸前（高過螢幕，從等角視角看得到），
+          // 低頭閱讀、視線逐行移動，每隔幾秒翻一頁。和打字（手平放在鍵盤上快速抖動）明顯不同。
+          P.body.rotation.x = -0.1; P.head.position.z = -0.03;
+          P.armL.rotation.set(-1.5, 0, 0.3); P.armR.rotation.set(-1.5, 0, -0.3);
+          P.book.scale.setScalar(1.15); P.book.position.set(0, 1.16, 0.44); P.book.rotation.set(-1.05, 0, 0);
+          const cyc = ((t + ph * 3.7) % 3.4) / 3.4;
+          const flip = smooth((cyc - 0.72) / 0.24);
+          P.leaf.rotation.z = Math.PI * flip;
+          P.armR.rotation.x = -1.5 - Math.sin(Math.PI * flip) * 0.4;
+          P.armR.rotation.z = -0.3 + Math.sin(Math.PI * flip) * 0.35;
+          P.head.rotation.x = 0.32 + Math.sin(t * 0.6 + ph) * 0.04;
+          P.head.rotation.y = -0.14 + ((t * 0.45 + ph) % 1) * 0.28;
         } else if (status === 'working') {
           // 撰寫／寫程式：快速打字（還沒用工具時是思考，打字較慢）
           const speed = st.activity === 'coding' ? 18 : 7;
@@ -540,8 +907,15 @@ export class Office3D {
           P.armR.rotation.x = -1.2 + Math.sin(t * speed + ph + 1.7) * 0.1;
           P.head.rotation.x = 0.12 + Math.sin(t * 2 + ph) * 0.04;
         } else if (status === 'meeting') {
-          P.armL.rotation.x = -1.0; P.armR.rotation.x = -1.0 + Math.max(0, Math.sin(t * 1.3 + ph)) * -0.9;
-          P.head.rotation.y = Math.sin(t * 0.7 + ph) * 0.5;
+          // 聽別人發言：手放桌上，頭轉向正在發言的人，偶爾點頭
+          P.armL.rotation.x = -1.0; P.armR.rotation.x = -1.0;
+          if (speaker && speaker !== st && this.visibleFloor(speaker)) {
+            const yaw = wrapAngle(Math.atan2(speaker.pos.x - st.pos.x, speaker.pos.z - st.pos.z) - st.facing);
+            P.head.rotation.y = clamp(yaw, -1.2, 1.2);
+            P.head.rotation.x = -0.05 + Math.max(0, Math.sin(t * 2.5 + ph)) ** 8 * 0.25;
+          } else {
+            P.head.rotation.y = Math.sin(t * 0.7 + ph) * 0.5;
+          }
         } else if (status === 'error') {
           // 抱頭、搖頭
           P.armL.rotation.set(-2.6, 0, 0.55); P.armR.rotation.set(-2.6, 0, -0.55);
@@ -628,10 +1002,16 @@ export class Office3D {
     st.scoldStarted = false;
     st.scoldUntil = Infinity;
     this.bubble.textContent = `老闆：${note}`;
-    const dest = { floor: st.floorNow, x: st.pos.x, z: st.pos.z + 2.0 };
+    // 正在交付／休息途中的人先回座位，老闆到座位前訓話
+    let at = { floor: st.floorNow, x: st.pos.x, z: st.pos.z };
+    if (st.errand) {
+      this.endErrand(st, { quiet: true });
+      if (st.status !== 'meeting') at = { floor: st.seat.floor, x: st.seat.x, z: st.seat.z };
+    }
+    const dest = { floor: at.floor, x: at.x, z: at.z + 2.0 };
     b.path = this.pathBetween(b.floorNow, b.pos, dest);
-    b.path.push({ x: st.pos.x, z: st.pos.z + 1.95, floor: st.floorNow });
-    if (this.floor !== 0 && this.floor !== st.floorNow) this.setFloor(st.floorNow);
+    b.path.push({ x: at.x, z: at.z + 1.95, floor: at.floor });
+    if (this.floor !== 0 && this.floor !== at.floor) this.setFloor(at.floor);
   }
 
   animateLeds(t) {
@@ -657,9 +1037,11 @@ export class Office3D {
     for (const st of this.agents.values()) {
       if (!st.data || !this.visibleFloor(st)) continue;
       const important = ['working', 'meeting', 'error', 'waiting_approval'].includes(st.status);
-      if (st.id === this.selectedId || st.id === this.hoverId || important) want.push(st);
+      const errandLabel = st.errand && st.errand.phase !== 'returning' && st.errand.label;
+      if (st.id === this.selectedId || st.id === this.hoverId || important || errandLabel) want.push(st);
     }
-    want.sort((a, b) => (b.id === this.selectedId) - (a.id === this.selectedId) || (b.id === this.hoverId) - (a.id === this.hoverId));
+    const hasErrand = (st) => Boolean(st.errand && st.errand.phase !== 'returning' && st.errand.label);
+    want.sort((a, b) => (b.id === this.selectedId) - (a.id === this.selectedId) || (b.id === this.hoverId) - (a.id === this.hoverId) || hasErrand(b) - hasErrand(a));
     const keep = new Set();
     const r = this.renderer.domElement.getBoundingClientRect();
     const v = new THREE.Vector3();
@@ -672,9 +1054,12 @@ export class Office3D {
         this.labels.appendChild(el);
         this.labelEls.set(st.id, el);
       }
-      const text = `${st.data.name}・${st.data.activity && st.status === 'working' ? st.data.activity.label : st.data.statusLabel}`;
+      const errandLabel = hasErrand(st) ? st.errand.label : null;
+      const text = `${st.data.name}・${errandLabel || (st.data.activity && st.status === 'working' ? st.data.activity.label : st.data.statusLabel)}`;
       if (el.dataset.text !== text) { el.textContent = text; el.dataset.text = text; }
       el.dataset.status = st.status;
+      el.dataset.errand = errandLabel ? st.errand.kind : '';
+      el.style.borderLeftColor = errandLabel ? ({ deliver: '#4ade80', summon: '#ffc94d', lounge: '#94d3a2' }[st.errand.kind] || '') : '';
       el.classList.toggle('sel', st.id === this.selectedId);
       v.set(st.pos.x, st.pos.y + 2.45, st.pos.z).project(this.camera);
       el.style.transform = `translate(${((v.x + 1) / 2) * r.width}px, ${((1 - v.y) / 2) * r.height}px) translate(-50%, -100%)`;

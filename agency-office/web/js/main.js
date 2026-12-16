@@ -566,6 +566,8 @@ $('#drawer').addEventListener('click', async (e) => {
     case 'report': {
       const r = await act(() => api.post(`/api/agents/${encodeURIComponent(id)}/report`));
       if (!r) return;
+      // 回報要求成功：3D 辦公室裡員工走到 CEO 室報告進度（開會中的人不會被叫出會議室）
+      if (state.office) state.office.summon(id, '被老闆召見：報告進度');
       openModal(`${name} 的工作回報`, `<p class="hint">回報內容直接取自系統紀錄（不另外花錢請員工寫），產生於 ${esc(fmtTime(r.generatedAt))}。</p>
         <p>目前狀態：<b>${esc(r.statusLabel)}</b></p>
         <h3>未結案任務（${r.openTasks.length}）</h3>

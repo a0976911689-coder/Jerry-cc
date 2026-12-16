@@ -90,6 +90,46 @@ export function ceoSpot() {
   return { x: (z.x0 + z.x1) / 2, z: (z.z0 + z.z1) / 2 + 1.5 };
 }
 
+// approach：走近目標的方向。1 = 從背後走到定點（座位、站位），-1 = 從正面走過去再坐下（沙發）。
+// 離開時也沿同一方向退一步，避免穿過桌子或沙發椅背。
+
+/** CEO 辦公桌前的站位（交付成果、被召見報告時站在這裡，面向老闆） */
+export function ceoVisitorSpots() {
+  const s = ceoSpot();
+  return [0, -1.5, 1.5, -3, 3, -4.5, 4.5, 6].map((o) => ({ floor: 1, x: s.x + o, z: s.z + 3.2, facing: Math.PI, approach: 1 }));
+}
+
+/** 1F 休息區三張沙發（位置與家具共用） */
+export function loungeSofas() {
+  const z = ZONES.find((x) => x.id === 'lounge');
+  return [
+    { x: z.x0 + 4, z: z.z0 + 6, r: 0 },
+    { x: z.x0 + 11, z: z.z0 + 6, r: 0 },
+    { x: z.x0 + 7.5, z: z.z0 + 12, r: Math.PI },
+  ];
+}
+
+/** 休息區座位：每張沙發坐兩人，共 6 位（同時休息的人數上限） */
+export function loungeSeats() {
+  const out = [];
+  for (const s of loungeSofas()) {
+    for (const dx of [-1, 1]) out.push({ floor: 1, x: s.x + dx, z: s.z + (s.r ? -0.1 : 0.1), facing: s.r ? Math.PI : 0, approach: -1 });
+  }
+  return out;
+}
+
+/** 會議室白板（放在投影螢幕右側） */
+export function whiteboard() {
+  const z = ZONES.find((x) => x.id === 'meeting');
+  return { x: z.x1 - 4.5, z: z.z0 + 0.75, w: 4.4, h: 1.9 };
+}
+
+/** 站在白板前書寫的位置（面向白板） */
+export function whiteboardSpot() {
+  const b = whiteboard();
+  return { floor: 1, x: b.x, z: b.z + 1.15, facing: Math.PI, approach: 1 };
+}
+
 /** 依部門分配每位員工的座位。回傳 Map(agentId -> {floor,x,z,facing,zoneId}) */
 export function assignSeats(agents) {
   const byZone = new Map();
