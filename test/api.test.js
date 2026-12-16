@@ -140,3 +140,50 @@ test('redis (Upstash REST) store: get/set/list with prefix scan', async () => {
   const bad = redisStore('https://r.example', 'tok', async () => new Response(JSON.stringify({ error: 'nope' }), { status: 401 }));
   await assert.rejects(() => bad.get('x'), /Redis/);
 });
+
+test('custom order shipping must be a whole number 0–100000 (no negative, decimal or text)', async () => {
+  const { body: { token } } = await call('POST', '/admin/login', { password: 'test-pass' });
+  const c = (shipping) => call('POST', '/admin/orders', { kind: 'custom', name: '廟方', phone: '0912345678', method: 'delivery', district: '岡山區', address: '甘肅路1號', date: '2026-10-08', amount: 1000, description: '測試', shipping }, token);
+  for (const bad of [-100, 1.5, 'abc', 100001]) {
+    const r = await c(bad);
+    assert.equal(r.status, 400, `shipping ${bad} should be refused`);
+    assert.match(r.body.error, /運費/);
+  }
+  assert.equal((await c(undefined)).body.order.totals.total, 1050); // default fee from settings
+  assert.equal((await c(0)).body.order.totals.total, 1000);
+  assert.equal((await c('80')).body.order.totals.total, 1080);
+});
+
+test('spreadsheet rows never start customer text with a formula sign', async () => {
+  const { sheetRow, safeCell } = await import('../lib/notify.js');
+  const row = sheetRow({ id: 'X-2', createdAt: '2026-10-03T00:00:00Z', date: '2026-10-07', dateInfo: { lunarMonth: '九月', lunarDay: '十七', tag: '' },
+    method: 'pickup', customer: { name: '=HYPERLINK("http://evil","點我")', phone: '0912345678' }, kind: 'standard', qty: 1,
+    packagingName: '標準包裝', cardText: '+平安', note: '-少放香蕉', totals: { total: 600, shipping: 0 } });
+  assert.equal(row[2], `'=HYPERLINK("http://evil","點我")`);
+  assert.equal(row[12], "'+平安");
+  assert.equal(row[13], "'-少放香蕉");
+  assert.equal(row[14], 600); // numbers untouched
+  assert.equal(safeCell('@x'), "'@x"); assert.equal(safeCell('平安'), '平安');
+});
+
+test('admin export: login required, CSV and JSON include every order, nothing is changed', async () => {
+  assert.equal((await call('GET', '/admin/export?format=csv')).status, 401);
+  const { body: { token } } = await call('POST', '/admin/login', { password: 'test-pass' });
+  const before = (await call('GET', '/admin/orders', null, token)).body.orders;
+  const get = (f) => handle(new Request(`http://x/api/admin/export?format=${f}`, { headers: { authorization: `Bearer ${token}` } }), NOW);
+  const csv = await get('csv');
+  assert.equal(csv.status, 200);
+  assert.match(csv.headers.get('content-type'), /text\/csv/);
+  assert.match(csv.headers.get('content-disposition'), /orders-2026-10-03\.csv/);
+  const bytes = new Uint8Array(await csv.arrayBuffer());
+  assert.deepEqual([...bytes.slice(0, 3)], [0xef, 0xbb, 0xbf]); // UTF-8 BOM so Excel shows Chinese correctly
+  const text = new TextDecoder().decode(bytes);
+  assert.ok(text.startsWith('"下單時間"'));
+  assert.equal(text.trim().split('\r\n').length, before.length + 1);
+  const json = await (await get('json')).json();
+  assert.equal(json.count, before.length);
+  assert.ok(json.settings.standardPrice);
+  assert.equal((await get('xml')).status, 400);
+  const after = (await call('GET', '/admin/orders', null, token)).body.orders;
+  assert.deepEqual(after, before);
+});
