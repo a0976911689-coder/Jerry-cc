@@ -61,13 +61,21 @@ export class CeoPlanner {
       if (nextRound) roundsLeft -= 1;
       else if (p.plan && depth < MAX_PLAN_DEPTH) skipped.push(`第 ${p.index + 1} 項也要求再開一輪，但每輪只允許一項，改成一般任務`);
       if (p.plan && depth >= MAX_PLAN_DEPTH) skipped.push(`第 ${p.index + 1} 項要再開一輪，但已達 ${MAX_PLAN_DEPTH} 輪上限，改成一般任務，請老闆決定是否繼續`);
+      // 參考檔：只接受同一條派工鏈裡、已交付的任務；鏈的第一件（放品牌資料）一律附上
+      const refs = [];
+      for (const id of [root, ...(p.refs || [])]) {
+        if (id === t.id || refs.includes(id)) continue;
+        const r = this.db.prepare('SELECT id, status, plan_root FROM tasks WHERE id = ?').get(id);
+        if (!r || !(r.id === root || r.plan_root === root) || !DELIVERED.includes(r.status)) { if (id !== root) skipped.push(`第 ${p.index + 1} 項的參考任務 #${id} 不在這條派工鏈或還沒交付，未附上`); continue; }
+        refs.push(id);
+      }
       const task = this.store.create({
         title: p.title, agentId: p.agentId, priority: p.priority, acceptance: p.acceptance,
         instructions: `${p.instructions}\n\n（執行長派工：來自任務 #${t.id}「${t.title}」）${nextRound ? `\n\n${PLAN_FORMAT}` : ''}`,
         source: 'system', requiresApproval: !auto, planMode: nextRound, planAuto: nextRound && auto, planRoot: root,
         triggerDepth: depth,
         dueAt: p.deadlineHours ? new Date(this.now() + p.deadlineHours * 3600e3).toISOString() : null,
-        dependsOn: [t.id, ...p.dependsOnIndex.map((i) => byIndex.get(i))],
+        dependsOn: [t.id, ...refs, ...p.dependsOnIndex.map((i) => byIndex.get(i))],
       });
       byIndex.set(p.index, task.id);
       created.push(task.id);
@@ -82,7 +90,8 @@ export class CeoPlanner {
 /** 交給派工／審查任務的 plan.json 格式說明 */
 export const PLAN_FORMAT = [
   '## 派工格式（一定要交）',
-  '在工作資料夾寫「plan.json」：{"tasks":[{"agent":"員工英文名稱（必須在公司名冊裡）","title":"任務名稱","instructions":"要做什麼、參考哪些前置成果","acceptance":"驗收標準","deadlineHours":24,"priority":2,"dependsOn":[本清單前面項目的索引，從 0 開始],"plan":false}]}，最多 20 項。',
+  '在工作資料夾寫「plan.json」：{"tasks":[{"agent":"員工英文名稱（必須在公司名冊裡）","title":"任務名稱","instructions":"要做什麼、參考哪些前置成果","acceptance":"驗收標準","deadlineHours":24,"priority":2,"dependsOn":[本清單前面項目的索引，從 0 開始],"refs":[要附給員工參考的舊任務編號],"plan":false}]}，最多 20 項。',
+  '- "refs"：修改或批判舊成果時，一定要列出原任務編號（例如 [3, 8]），系統才會把原檔副本放進員工的「_前置成果」資料夾；只能列這條派工鏈裡已交付的任務。第一件派工任務的成果（品牌資料）會自動附上。',
   '- "plan": true 只給「審查／決定下一步」的項目：它交付後系統會依它的 plan.json 再派下一輪。',
   '- 判定全部合格、不需要再做事時，plan.json 寫 {"tasks":[]}。',
   '- 另寫「執行長報告.md」：這一輪派了什麼、為什麼、預估花費。',

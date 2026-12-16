@@ -388,3 +388,24 @@ test('執行長派工：每輪只接一項下一輪、"plan":"false" 不算、�
   assert.ok(store.list({}).filter((t) => t.title.startsWith('第二批')).every((t) => t.status !== 'pending_approval'), '上限內的批次照常直接執行');
   assert.ok(bulk.every((t) => t.status === 'pending_approval'), '超過整條鏈上限的批次要等老闆批准');
 });
+
+test('執行長派工：refs 把同一條派工鏈的舊成果與品牌資料附給下一輪，鏈外任務不附', async () => {
+  const seen = {};
+  const { store, tick, scheduler } = setup((task, ctx) => {
+    if (task.title === '派工') return { files: { '品牌資料.md': '事實', 'plan.json': JSON.stringify({ tasks: [{ agent: 'Frontend Developer', title: '做表單' }, { agent: 'Plan', title: '裁決', dependsOn: [0], plan: true }] }) } };
+    if (task.title === '裁決') return { files: { 'plan.json': JSON.stringify({ tasks: [{ agent: 'Frontend Developer', title: '修表單', refs: [store.list({}).find((t) => t.title === '做表單').id, store.list({}).find((t) => t.title === '鏈外').id] }] }) } };
+    if (task.title === '做表單') return { files: { 'order.html': '<form>' } };
+    if (task.title === '修表單') seen.deps = store.deps(task.id);
+    return undefined;
+  });
+  const outside = store.create({ title: '鏈外', agentId: 'Content Creator', requiresApproval: false });
+  const root = store.create({ title: '派工', agentId: 'Plan', planMode: true, planAuto: true });
+  for (let i = 0; i < 20; i++) await tick();
+  const fix = store.list({}).find((t) => t.title === '修表單');
+  assert.ok(fix, '建立了修改任務');
+  const deps = store.deps(fix.id);
+  const form = store.list({}).find((t) => t.title === '做表單');
+  assert.ok(deps.includes(form.id), '附上要修改的原檔');
+  assert.ok(deps.includes(root.id), '附上第一件派工任務（品牌資料）');
+  assert.ok(!deps.includes(outside.id), '鏈外任務不附');
+});

@@ -37,6 +37,8 @@ export function parsePlan(text, agentExists) {
       index: i, agentId, title: title.slice(0, 200), plan: t.plan === true, instructions, acceptance: String(t.acceptance || '').slice(0, 2000),
       priority: [1, 2, 3].includes(Number(t.priority)) ? Number(t.priority) : 2,
       deadlineHours: Number.isFinite(hours) && hours > 0 ? Math.min(hours, 24 * 60) : null,
+      // 參考同一條派工鏈裡已交付的舊任務（例如要修改的原檔），只收正整數編號
+      refs: Array.isArray(t.refs) ? [...new Set(t.refs.map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 10) : [],
       dependsOnIndex: Array.isArray(t.dependsOn) ? t.dependsOn.map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n < i) : [],
     });
   }
