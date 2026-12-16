@@ -38,7 +38,9 @@ NODE_PATH=$(npm root -g) node test/e2e/ui.e2e.cjs docs/evidence/phase2-7
 | `AGENCY_AGENTS_DIR` | `../.claude/agents` | 員工名冊 |
 | `AGENCY_PROJECTS_DIR` | `~/.claude/projects` | Claude Code 對話紀錄 |
 | `AGENCY_DB` | `.data/office.db` | 資料庫 |
-| `AGENCY_WORKSPACES` | `.data/workspaces` | 每個任務的工作資料夾（交付物放這裡） |
+| `AGENCY_DATA_HOME` | `~/.local/share/agency-office` | 工作資料夾與私有檔的根目錄（刻意放在專案外，員工讀不到專案設定） |
+| `AGENCY_WORKSPACES` | `$AGENCY_DATA_HOME/workspaces` | 每個任務的工作資料夾（交付物放這裡）；舊版 `.data/workspaces` 會在啟動時自動搬過來 |
+| `AGENCY_TOKEN` | （不設） | 通行碼。設了以後要用終端機印出的網址開啟；`AGENCY_HOST` 不是本機時一定要設，否則拒絕啟動 |
 | `AGENCY_SCAN_MS` | 5000 | 對話紀錄同步間隔（毫秒） |
 | `AGENCY_STALE_MS` | 900000 | 執行中多久沒活動就改標「狀態未知」 |
 | `AGENCY_TICK_MS` | 3000 | 調度器檢查佇列的間隔 |
@@ -111,8 +113,11 @@ docs/             驗收報告、部署與限制、截圖證據
 
 ## 安全與隱私
 
-- 預設只聽本機。**沒有登入機制**，不要直接開放到網際網路。
-- 員工只能用 Read、Write、Edit、Glob、Grep，不能執行命令或連網，工作目錄是該任務自己的資料夾。
-- 排程和會議產生的任務預設要老闆批准才執行，避免系統自己花錢。
+- 預設只聽本機。要給其他裝置用，必須設 `AGENCY_TOKEN`（通行碼），否則拒絕啟動。不要直接開放到網際網路。
+- 員工用 Claude Code 的限制模式（`--restricted`）執行：只有 Read、Write、Edit、Glob、Grep，檔案工具只能碰自己的工作資料夾，不能執行命令或連網，也不讀使用者與專案的設定檔。任務內容從標準輸入傳入，環境變數只給執行必要的幾個。
+- 前置任務的成果以「副本」放進工作資料夾的 `_前置成果/`，下游員工改不到上游的原檔。
+- 排程和會議產生的任務預設要老闆批准才執行；會議決議產生的任務**一律**要批准。批准畫面會攤開完整內容。
+- 「交付後接續」排程最多接 3 層，同一件任務只觸發一次，避免排程互相觸發無限花錢。
+- 網頁加了防 iframe 嵌入的標頭；寫入請求要帶自訂標頭，來源網址（含埠號）要和本站完全相同。
 - 交付物一律以純文字顯示，不在本站執行。
 - `.data/` 已列入 `.gitignore`，資料庫和工作資料夾不會進版本庫。

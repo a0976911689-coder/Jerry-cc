@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-15T14:43:47.144Z",
-  "passed": 28,
-  "total": 28,
+  "at": "2026-12-16T01:22:55.279Z",
+  "passed": 31,
+  "total": 31,
   "results": [
     {
       "name": "開啟時自動顯示每日簡報",
@@ -36,7 +36,7 @@
     {
       "name": "3D 人物頭上顯示工作中名牌（依真實工具：搜尋資料中／撰寫中）",
       "ok": true,
-      "detail": "Frontend Developer・撰寫中"
+      "detail": "Frontend Developer・搜尋資料中"
     },
     {
       "name": "細分動作來自真實工具呼叫（假執行器先回報 Grep）",
@@ -99,9 +99,24 @@
       "detail": ""
     },
     {
+      "name": "批准前顯示完整內容，並標示是自動產生的任務",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "只按「批准」不會直接執行，要再按確認",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "確認後才批准",
+      "ok": true,
+      "detail": ""
+    },
+    {
       "name": "執行失敗的任務會重試並留下錯誤原因",
       "ok": true,
-      "detail": "排隊中"
+      "detail": "失敗"
     },
     {
       "name": "緊急停止啟動",

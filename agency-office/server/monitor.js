@@ -104,6 +104,7 @@ export class Monitor extends EventEmitter {
       system: {
         executor: this.scheduler.executor ? this.scheduler.executor.name : null,
         executorAvailable: this.scheduler.executorAvailable,
+        executorUnavailableReason: this.scheduler.executor && !this.scheduler.executorAvailable ? this.scheduler.executor.unavailableReason || null : null,
         executorEnabled: settings.executorEnabled,
         emergencyStop: settings.emergencyStop,
         dispatchable,

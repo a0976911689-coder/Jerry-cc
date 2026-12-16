@@ -194,7 +194,25 @@ $('#fTaskAgent').addEventListener('input', renderTasks);
 async function taskAct(action, id) {
   const t = state.snap.tasks.find((x) => x.id === id) || await api.get(`/api/tasks/${id}`);
   switch (action) {
-    case 'approve': return act(() => api.post(`/api/tasks/${id}/approve`), `已批准任務 #${id}`);
+    case 'approve': {
+      // 批准前把完整內容攤開：誰做、做什麼、可用工具、最多花多少。AI 產生的任務特別標示。
+      const full = await api.get(`/api/tasks/${id}`);
+      const ag = state.snap.agents.find((a) => a.id === full.agentId);
+      const fromAi = full.source !== 'boss';
+      const cap = state.snap.system.budget.taskBudgetUsd;
+      const body = openModal(`批准任務 #${id}？`, `
+        ${fromAi ? `<p class="err">這項任務由${esc({ meeting: '會議', schedule: '排程', system: '系統（會議決議）' }[full.source] || full.source)}自動產生，不是你親自派的。請看完內容再批准。</p>` : ''}
+        <p><b>${esc(full.title)}</b></p>
+        <p>負責：${esc(agentName(full.agentId))}${ag && ag.tools ? `（員工設定的工具：${esc(ag.tools)}；實際執行時只能讀寫自己的工作資料夾）` : ''}</p>
+        <p>最多花費：${fmtUsd(cap)}（單一任務上限，可能重試 ${full.maxAttempts} 次）</p>
+        <h3>任務內容</h3><pre class="pre">${esc(full.instructions || '（無）')}</pre>
+        ${full.acceptance ? `<h3>驗收標準</h3><pre class="pre">${esc(full.acceptance)}</pre>` : ''}
+        <div class="actions"><button class="btn primary" type="button" id="confirmApprove">確認批准</button></div>`);
+      $('#confirmApprove', body).addEventListener('click', async () => {
+        if (await act(() => api.post(`/api/tasks/${id}/approve`), `已批准任務 #${id}`)) $('#modal').close();
+      });
+      return null;
+    }
     case 'accept': return act(() => api.post(`/api/tasks/${id}/review`, { verdict: 'accept' }), `任務 #${id} 驗收通過`);
     case 'reject': {
       const body = openModal(`退回任務 #${id}`, `<form class="form" id="rejectForm"><label>要修改的地方（員工會看到）<textarea name="note" rows="4" required></textarea></label><button class="btn primary">退回並重新執行</button></form>`);
@@ -331,13 +349,17 @@ $('#meetingList').addEventListener('click', async (e) => {
   }).join('');
   openModal(`會議 #${m.id}：${m.title}`, `<p><b>議題：</b>${esc(m.topic)}</p>${phases}
     <h3>第四階段：分配任務</h3>
-    ${m.plan ? `<ul class="plain">${m.plan.createdTaskIds.map((id, i) => `<li><a href="#" data-open-task="${id}">任務 #${id}</a> ${esc(m.plan.tasks[i].title)}（${esc(agentName(m.plan.tasks[i].agentId))}）</li>`).join('')}</ul>${m.plan.skipped.length ? `<p class="err">略過：${m.plan.skipped.map(esc).join('；')}</p>` : ''}` : '<p class="empty">尚未產生</p>'}
+    ${m.plan ? `<ul class="plain">${m.plan.createdTaskIds.map((id) => { const t = state.snap.tasks.find((x) => x.id === id); return `<li><a href="#" data-open-task="${id}">任務 #${id}</a> ${t ? `${esc(t.title)}（${esc(agentName(t.agentId))}）` : ''}</li>`; }).join('')}</ul>${m.plan.skipped.length ? `<p class="err">略過：${m.plan.skipped.map(esc).join('；')}</p>` : ''}` : '<p class="empty">尚未產生</p>'}
     ${m.decision ? `<h3>決策紀錄</h3><pre class="pre">${esc(m.decision)}</pre>` : ''}`);
 });
 $('#newMeeting').addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = formData(e.target);
   const body = { ...f, participants: f.participants.split(/[,，、\n]/).map((x) => x.trim()).filter(Boolean), directorId: f.directorId || undefined };
+  // 一場會議 = 每人提出觀點 + 每人交叉檢查 + 總監裁決，事先告訴老闆最多會花多少
+  const runs = body.participants.length * 2 + 1;
+  const cap = state.snap.system.budget.taskBudgetUsd;
+  if (!confirm(`這場會議會執行 ${runs} 次員工任務，最多約 ${fmtUsd(runs * cap)}（每次上限 ${fmtUsd(cap)}，實際通常較低）。確定開會？`)) return;
   if (await act(() => api.post('/api/meetings', body), '會議已開始，與會者會走進會議室')) e.target.reset();
 });
 

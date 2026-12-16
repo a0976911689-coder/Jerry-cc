@@ -148,6 +148,28 @@ CREATE TABLE IF NOT EXISTS boss_actions (
   task_id INTEGER,
   note TEXT NOT NULL DEFAULT ''
 );
+-- 每一輪執行一筆：預算以這裡為準。派工時先記下預留金額，結束時改成實際花費；
+-- 拿不到實際花費（被中止、伺服器重啟）就保留預留金額並標示 estimated=1。
+CREATE TABLE IF NOT EXISTS task_runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  task_id INTEGER NOT NULL,
+  attempt INTEGER NOT NULL,
+  started_at TEXT NOT NULL,
+  finished_at TEXT,
+  reserved_usd REAL NOT NULL DEFAULT 0,
+  cost_usd REAL,
+  estimated INTEGER NOT NULL DEFAULT 0,
+  outcome TEXT,
+  pid INTEGER
+);
+CREATE INDEX IF NOT EXISTS task_runs_task ON task_runs(task_id);
+-- 「交付後接續」排程：同一個排程對同一件來源任務只觸發一次
+CREATE TABLE IF NOT EXISTS schedule_fires (
+  schedule_id INTEGER NOT NULL,
+  source_task_id INTEGER NOT NULL,
+  at TEXT NOT NULL,
+  PRIMARY KEY (schedule_id, source_task_id)
+);
 CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
@@ -172,7 +194,21 @@ export function openDb(dbPath) {
   db.exec('PRAGMA journal_mode = WAL;');
   db.exec('PRAGMA busy_timeout = 3000;');
   db.exec(SCHEMA);
+  migrate(db);
   return db;
+}
+
+function migrate(db) {
+  const cols = new Set(db.prepare('PRAGMA table_info(tasks)').all().map((c) => c.name));
+  // 觸發鏈深度：排程接續產生的任務一層一層往下記，超過上限就不再自動接續
+  if (!cols.has('trigger_depth')) db.exec('ALTER TABLE tasks ADD COLUMN trigger_depth INTEGER NOT NULL DEFAULT 0');
+  // 舊資料：有花費但沒有執行紀錄的任務，補一筆，讓每日花費算得到
+  const hasRuns = db.prepare('SELECT COUNT(*) AS n FROM task_runs').get().n;
+  if (!hasRuns) {
+    db.exec(`INSERT INTO task_runs (task_id, attempt, started_at, finished_at, reserved_usd, cost_usd, estimated, outcome)
+      SELECT id, attempts, COALESCE(started_at, created_at), COALESCE(finished_at, updated_at), 0, cost_usd, 0, 'migrated'
+      FROM tasks WHERE cost_usd IS NOT NULL`);
+  }
 }
 
 export function tx(db, fn) {
@@ -224,7 +260,7 @@ export function recentEvents(db, limit = 50) {
 }
 
 export function countRows(db, table) {
-  if (!['runs', 'events', 'scans', 'tasks', 'task_events', 'deliverables', 'notifications', 'meetings', 'schedules', 'boss_actions'].includes(table)) throw new Error('bad table');
+  if (!['runs', 'events', 'scans', 'tasks', 'task_events', 'deliverables', 'notifications', 'meetings', 'schedules', 'boss_actions', 'task_runs'].includes(table)) throw new Error('bad table');
   return db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n;
 }
 
@@ -237,6 +273,6 @@ export function getSettings(db) {
 }
 
 export function setSetting(db, key, value) {
-  if (!(key in DEFAULT_SETTINGS)) throw new Error(`未知設定：${key}`);
+  if (!Object.hasOwn(DEFAULT_SETTINGS, key)) throw new Error(`未知設定：${key}`);
   db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, JSON.stringify(value));
 }

@@ -4,6 +4,30 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { tx, getSettings } from './db.js';
 
+export const DEPS_DIR = '_前置成果';
+const TEXT_LIMIT = 20000;
+const MAX_DELIVERABLE_FILES = 200;
+const MAX_DELIVERABLE_BYTES = 20 * 1024 * 1024;
+
+/**
+ * 只讀「base 資料夾裡的一般檔案」：解析捷徑後仍要在 base 裡面，本身不能是捷徑，大小有上限。
+ * 用在交付物與會議決策檔，避免被換成捷徑檔讀到工作區外的資料。
+ */
+export function safeReadFile(baseDir, relPath, maxBytes = MAX_DELIVERABLE_BYTES) {
+  const base = path.resolve(baseDir);
+  const full = path.resolve(base, relPath);
+  if (!full.startsWith(base + path.sep)) throw new HttpError(403, 'forbidden');
+  let st;
+  try { st = fs.lstatSync(full); } catch { throw new HttpError(410, '檔案已經不在工作區（可能被刪除）'); }
+  if (st.isSymbolicLink() || !st.isFile()) throw new HttpError(403, '這個項目不是一般檔案，基於安全不讀取');
+  let realBase;
+  let real;
+  try { realBase = fs.realpathSync(base); real = fs.realpathSync(full); } catch { throw new HttpError(410, '檔案已經不在工作區'); }
+  if (!real.startsWith(realBase + path.sep)) throw new HttpError(403, '檔案位置在工作區之外，基於安全不讀取');
+  if (st.size > maxBytes) throw new HttpError(413, `檔案太大（${Math.round(st.size / 1048576)} MB）`);
+  return fs.readFileSync(real);
+}
+
 export const TASK_STATUS = {
   pending_approval: '等待老闆批准',
   blocked: '等待其他任務',
@@ -29,7 +53,7 @@ function rowToTask(r) {
   return {
     id: r.id, title: r.title, instructions: r.instructions, acceptance: r.acceptance, agentId: r.agent_id,
     status: r.status, statusLabel: TASK_STATUS[r.status] || r.status, priority: r.priority, source: r.source,
-    meetingId: r.meeting_id, meetingPhase: r.meeting_phase, scheduleId: r.schedule_id,
+    meetingId: r.meeting_id, meetingPhase: r.meeting_phase, scheduleId: r.schedule_id, triggerDepth: r.trigger_depth || 0,
     requiresApproval: Boolean(r.requires_approval), approvedAt: r.approved_at, dueAt: r.due_at, notBefore: r.not_before,
     createdAt: r.created_at, updatedAt: r.updated_at, startedAt: r.started_at, finishedAt: r.finished_at,
     attempts: r.attempts, maxAttempts: r.max_attempts, reworkCount: r.rework_count, lastError: r.last_error,
@@ -122,7 +146,13 @@ export class TaskStore {
     if (!this.agentExists(agentId)) throw new HttpError(400, `沒有這位員工：${agentId}`);
     const priority = input.priority === undefined ? 2 : Number(input.priority);
     if (!PRIORITY.has(priority)) throw new HttpError(400, '優先順序只能是 1（高）、2（中）、3（低）');
+    if (input.dependsOn !== undefined && !Array.isArray(input.dependsOn)) throw new HttpError(400, 'dependsOn 必須是任務編號的陣列');
     const dependsOn = [...new Set((input.dependsOn || []).map(Number))];
+    if (dependsOn.some((d) => !Number.isInteger(d) || d <= 0)) throw new HttpError(400, 'dependsOn 只能放任務編號');
+    if (String(input.instructions || '').length > TEXT_LIMIT) throw new HttpError(400, `任務說明太長（最多 ${TEXT_LIMIT} 字）`);
+    if (String(input.acceptance || '').length > 4000) throw new HttpError(400, '驗收標準太長（最多 4000 字）');
+    const maxAttempts = input.maxAttempts === undefined ? 2 : Number(input.maxAttempts);
+    if (!Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 5) throw new HttpError(400, '最多嘗試次數只能是 1 到 5');
     for (const d of dependsOn) if (!this.get(d)) throw new HttpError(400, `依賴的任務 #${d} 不存在`);
     const dueAt = input.dueAt ? new Date(input.dueAt) : null;
     if (dueAt && Number.isNaN(dueAt.getTime())) throw new HttpError(400, '截止時間格式錯誤');
@@ -135,11 +165,11 @@ export class TaskStore {
 
     const id = tx(this.db, () => {
       const r = this.db.prepare(`INSERT INTO tasks (title, instructions, acceptance, agent_id, status, priority, source, meeting_id, meeting_phase,
-        schedule_id, requires_approval, approved_at, due_at, created_at, updated_at, max_attempts)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+        schedule_id, requires_approval, approved_at, due_at, created_at, updated_at, max_attempts, trigger_depth)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
         title, String(input.instructions || ''), String(input.acceptance || ''), agentId, 'queued', priority, source,
         input.meetingId ?? null, input.meetingPhase ?? null, input.scheduleId ?? null, requiresApproval ? 1 : 0,
-        requiresApproval ? null : now, dueAt ? dueAt.toISOString() : null, now, now, Number(input.maxAttempts || 2));
+        requiresApproval ? null : now, dueAt ? dueAt.toISOString() : null, now, now, maxAttempts, Number(input.triggerDepth) || 0);
       const newId = Number(r.lastInsertRowid);
       for (const d of dependsOn) this.db.prepare('INSERT INTO task_deps (task_id, depends_on) VALUES (?,?)').run(newId, d);
       return newId;
@@ -191,7 +221,8 @@ export class TaskStore {
     if (before && before.status !== status) this.log(id, 'status', `${TASK_STATUS[before.status] || before.status} → ${TASK_STATUS[status] || status}${fields.lastError ? `：${fields.lastError}` : ''}`);
     const t = this.get(id);
     this.changed('task', t);
-    if (before && before.status !== status && (DELIVERED.includes(status) || ['failed', 'cancelled'].includes(status))) {
+    // 上游交付、失敗、取消，或從已交付被退回重做時，重新檢查下游（退回時下游要重新等待，不能拿舊成果先做）
+    if (before && before.status !== status && (DELIVERED.includes(status) || ['failed', 'cancelled'].includes(status) || DELIVERED.includes(before.status))) {
       for (const dep of this.dependents(id)) this.refreshStatus(dep);
     }
     return t;
@@ -247,6 +278,9 @@ export class TaskStore {
     if (!['queued', 'blocked', 'pending_approval', 'paused', 'failed'].includes(t.status)) throw new HttpError(409, `「${t.statusLabel}」的任務不能修改`);
     const title = input.title !== undefined ? String(input.title).trim() : t.title;
     if (!title) throw new HttpError(400, '任務標題不能空白');
+    if (title.length > 200) throw new HttpError(400, '任務標題太長（最多 200 字）');
+    if (input.instructions !== undefined && String(input.instructions).length > TEXT_LIMIT) throw new HttpError(400, `任務說明太長（最多 ${TEXT_LIMIT} 字）`);
+    if (input.acceptance !== undefined && String(input.acceptance).length > 4000) throw new HttpError(400, '驗收標準太長（最多 4000 字）');
     let dueAt = t.dueAt;
     if (input.dueAt !== undefined) {
       const d = input.dueAt ? new Date(input.dueAt) : null;
@@ -298,6 +332,8 @@ export class TaskStore {
     }
     if (verdict === 'reject') {
       if (!note.trim()) throw new HttpError(400, '驗收不通過時，請寫下要修改的地方');
+      if (note.length > 2000) throw new HttpError(400, '意見太長（最多 2000 字）');
+      if (t.instructions.length + note.length > TEXT_LIMIT + 10000) throw new HttpError(409, '這個任務累積的修改意見太多了，請用「修改任務」整理說明後再重跑');
       this.bossAction('reject', { agentId: t.agentId, taskId: id, note });
       this.db.prepare(`UPDATE tasks SET instructions = instructions || ?, rework_count = rework_count + 1,
         max_attempts = max(max_attempts, attempts + 1), review_status = 'rejected', review_note = ?, reviewed_at = ? WHERE id = ?`)
@@ -319,39 +355,52 @@ export class TaskStore {
   // ---------- 交付物 ----------
   workspaceFor(id) { return path.join(this.workspacesDir, `T-${id}`); }
 
-  /** 掃描任務工作區，把檔案登記成交付物（附 SHA-256 指紋）。 */
+  /**
+   * 掃描任務工作區，把檔案登記成交付物（附 SHA-256 指紋）。
+   * 回傳：all＝這個任務所有交付物；fresh＝這一輪新增或內容有變的檔案；warnings＝略過的項目。
+   * 每個檔案各自處理錯誤，單一檔案出問題不會讓整個流程失敗。
+   */
   collectDeliverables(id) {
     const dir = this.workspaceFor(id);
     const files = [];
-    const walk = (d, rel = '') => {
+    const warnings = [];
+    const walk = (d, rel = '', depth = 0) => {
+      if (depth > 8 || files.length >= MAX_DELIVERABLE_FILES) return;
       let entries = [];
       try { entries = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
       for (const e of entries) {
-        if (e.name.startsWith('.')) continue;
-        const full = path.join(d, e.name);
         const r = rel ? `${rel}/${e.name}` : e.name;
-        if (e.isDirectory()) walk(full, r);
+        if (!rel && e.name === DEPS_DIR) continue; // 前置任務成果的副本，不算這個任務的交付
+        if (e.name.startsWith('.') || (!rel && e.name === 'CLAUDE.md')) { warnings.push(`${r}（隱藏或設定檔，不列為交付物）`); continue; }
+        const full = path.join(d, e.name);
+        if (e.isSymbolicLink()) { warnings.push(`${r}（捷徑檔，不列為交付物）`); continue; }
+        if (e.isDirectory()) walk(full, r, depth + 1);
         else if (e.isFile()) files.push({ full, rel: r });
+        if (files.length >= MAX_DELIVERABLE_FILES) { warnings.push(`檔案超過 ${MAX_DELIVERABLE_FILES} 個，其餘未登記`); return; }
       }
     };
     walk(dir);
     const ins = this.db.prepare('INSERT OR IGNORE INTO deliverables (task_id, rel_path, size, sha256, created_at) VALUES (?,?,?,?,?)');
-    for (const f of files.slice(0, 200)) {
-      const buf = fs.readFileSync(f.full);
-      ins.run(id, f.rel, buf.length, crypto.createHash('sha256').update(buf).digest('hex'), this.iso());
+    const fresh = [];
+    for (const f of files) {
+      try {
+        const st = fs.lstatSync(f.full);
+        if (!st.isFile()) continue;
+        if (st.size > MAX_DELIVERABLE_BYTES) { warnings.push(`${f.rel}（${Math.round(st.size / 1048576)} MB，超過 ${MAX_DELIVERABLE_BYTES / 1048576} MB 上限，未登記）`); continue; }
+        const sha = crypto.createHash('sha256').update(fs.readFileSync(f.full)).digest('hex');
+        if (ins.run(id, f.rel, st.size, sha, this.iso()).changes > 0) fresh.push(f.rel);
+      } catch (err) {
+        warnings.push(`${f.rel}（讀取失敗：${err.code || err.message}）`);
+      }
     }
-    return this.deliverables(id);
+    return { all: this.deliverables(id), fresh, warnings };
   }
 
-  /** 安全讀取交付物檔案（防路徑穿越） */
+  /** 安全讀取交付物檔案：防路徑穿越、不跟隨捷徑檔、限制大小 */
   readDeliverable(deliverableId) {
     const row = this.db.prepare('SELECT * FROM deliverables WHERE id = ?').get(Number(deliverableId));
     if (!row) throw new HttpError(404, '找不到交付物');
-    const base = path.resolve(this.workspaceFor(row.task_id));
-    const full = path.resolve(base, row.rel_path);
-    if (!full.startsWith(base + path.sep)) throw new HttpError(403, 'forbidden');
-    if (!fs.existsSync(full)) throw new HttpError(410, '檔案已經不在工作區（可能被刪除）');
-    const buf = fs.readFileSync(full);
+    const buf = safeReadFile(this.workspaceFor(row.task_id), row.rel_path, MAX_DELIVERABLE_BYTES);
     const sha = crypto.createHash('sha256').update(buf).digest('hex');
     return { name: row.rel_path, buf, modified: sha !== row.sha256 };
   }

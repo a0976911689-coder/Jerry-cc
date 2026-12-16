@@ -3,10 +3,21 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { getSettings, setSetting } from './db.js';
-import { DELIVERED } from './tasks.js';
+import { DELIVERED, DEPS_DIR, safeReadFile } from './tasks.js';
 import { taipeiDay } from './status.js';
 
 const TZ = 'Asia/Taipei';
+const MAX_TRIGGER_DEPTH = 3;
+
+/** 伺服器重啟後，停掉上次留下、還在跑的員工程序（只停確定是 claude 的程序） */
+function killStale(pid) {
+  if (!pid) return;
+  try {
+    const cmd = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8');
+    if (!/claude/.test(cmd) || !cmd.includes('--restricted')) return;
+    try { process.kill(-pid, 'SIGKILL'); } catch { process.kill(pid, 'SIGKILL'); }
+  } catch { /* 程序已不在，或不是 Linux */ }
+}
 
 /** 下一次「每天 HH:MM（台灣時間）」的 UTC 時間 */
 export function nextDailyRun(atTime, fromMs) {
@@ -29,7 +40,7 @@ export class Scheduler {
     this.executor = executor;
     this.now = now;
     this.tickMs = tickMs;
-    this.running = new Map(); // taskId -> { kill, agentId, reservedUsd }
+    this.running = new Map(); // taskId -> { runId, kill, agentId, reservedUsd, activity }
     this.timer = null;
     this.executorAvailable = executor ? executor.available() : false;
     this.lastBudgetNoticeDay = null;
@@ -40,17 +51,28 @@ export class Scheduler {
   /** 執行中任務最近使用的工具（來自執行器串流） */
   activityOf(taskId) { const r = this.running.get(taskId); return r && r.activity ? r.activity : null; }
 
-  /** 伺服器重啟：資料庫裡還標「執行中」的任務，程序已不在，改回排隊（或失敗）。 */
+  /**
+   * 伺服器重啟：資料庫裡還標「執行中」的任務，程序已不在。
+   * - 沒結束的那一輪：保留預留金額當花費（估計值），殘留的員工程序一併停掉
+   * - 被重啟打斷的那一輪不算重試次數；但同一任務被打斷 3 次以上就判定失敗，避免無限重跑
+   */
   recover() {
+    const open = this.db.prepare('SELECT * FROM task_runs WHERE finished_at IS NULL').all();
+    for (const run of open) {
+      if (this.running.has(run.task_id)) continue;
+      killStale(run.pid);
+      this.closeRun(run.id, { costUsd: null, outcome: 'interrupted', estimated: true });
+      this.store.log(run.task_id, 'cost_estimate', `伺服器重啟時任務中斷，實際花費無法取得；保守以預算上限 US$${run.reserved_usd.toFixed(2)} 計入（估計值）`);
+    }
     const stale = this.store.list({ status: ['running'] });
     for (const t of stale) {
       if (this.running.has(t.id)) continue;
-      this.chargeUnknownCost(t.id, Number(getSettings(this.db).taskBudgetUsd) || 0, '伺服器重啟時任務中斷');
-      if (t.attempts >= t.maxAttempts) {
-        this.store.setStatus(t.id, 'failed', { finishedAt: this.iso(), lastError: '伺服器重啟時任務中斷，且已達重試上限' });
-        this.store.notify('error', `任務 #${t.id} 失敗`, '伺服器重啟時中斷，已達重試上限', { taskId: t.id, agentId: t.agentId });
+      const interrupted = this.db.prepare("SELECT COUNT(*) AS n FROM task_runs WHERE task_id = ? AND outcome = 'interrupted'").get(t.id).n;
+      if (interrupted >= 3) {
+        this.store.setStatus(t.id, 'failed', { finishedAt: this.iso(), lastError: `伺服器重啟時任務中斷，已經被打斷 ${interrupted} 次` });
+        this.store.notify('error', `任務 #${t.id} 失敗`, '多次因伺服器重啟中斷', { taskId: t.id, agentId: t.agentId });
       } else {
-        this.store.setStatus(t.id, 'queued', { notBefore: null, lastError: '伺服器重啟時任務中斷，已重新排入' });
+        this.store.setStatus(t.id, 'queued', { attempts: Math.max(0, t.attempts - 1), notBefore: null, lastError: '伺服器重啟時任務中斷，已重新排入（這次不算重試次數）' });
       }
     }
     return stale.length;
@@ -69,17 +91,25 @@ export class Scheduler {
     this.timer = null;
   }
 
+  /** 今天（台灣時間）的花費：依每一輪執行的結束時間（未結束的算預留）加總 */
   spentToday() {
     const today = taipeiDay(new Date(this.now()), TZ);
-    // 重試中的任務 finished_at 是空的，但已經花了錢，所以改用最後更新時間
-    const rows = this.db.prepare('SELECT COALESCE(finished_at, updated_at) AS at, cost_usd FROM tasks WHERE cost_usd IS NOT NULL').all();
-    return rows.filter((r) => r.at && taipeiDay(r.at, TZ) === today).reduce((s, r) => s + r.cost_usd, 0);
+    const rows = this.db.prepare('SELECT COALESCE(finished_at, started_at) AS at, cost_usd, reserved_usd, finished_at FROM task_runs').all();
+    let spent = 0;
+    let reserved = 0;
+    for (const r of rows) {
+      if (!r.at || taipeiDay(r.at, TZ) !== today) continue;
+      if (r.finished_at) spent += r.cost_usd || 0;
+      else reserved += r.reserved_usd || 0;
+    }
+    this._reservedToday = reserved;
+    return spent;
   }
 
   budgetState() {
     const s = getSettings(this.db);
     const spent = this.spentToday();
-    const reserved = [...this.running.values()].reduce((x, r) => x + r.reservedUsd, 0);
+    const reserved = this._reservedToday || 0;
     return { dailyBudgetUsd: s.dailyBudgetUsd, taskBudgetUsd: s.taskBudgetUsd, spentTodayUsd: spent, reservedUsd: reserved, remainingUsd: Math.max(0, s.dailyBudgetUsd - spent - reserved) };
   }
 
@@ -88,6 +118,11 @@ export class Scheduler {
     const s = getSettings(this.db);
     this.runSchedules(s);
     if (s.emergencyStop) return;
+    // 啟動時找不到 claude 的話，之後每分鐘再檢查一次，裝好就能開始派工
+    if (this.executor && !this.executorAvailable && this.now() - (this.lastAvailCheck || 0) > 60000) {
+      this.lastAvailCheck = this.now();
+      this.executorAvailable = this.executor.available();
+    }
     if (!s.executorEnabled || !this.executorAvailable) return;
 
     const nowIso = this.iso();
@@ -108,61 +143,114 @@ export class Scheduler {
         break;
       }
       busyAgents.add(t.agentId);
-      this.startTask(t, taskBudget, s);
+      try {
+        this.startTask(t, taskBudget, s);
+      } catch (err) {
+        this.running.delete(t.id);
+        this.store.setStatus(t.id, 'failed', { finishedAt: this.iso(), lastError: `無法開始執行：${err.message}` });
+        this.store.notify('error', `任務 #${t.id} 無法開始`, err.message, { taskId: t.id, agentId: t.agentId });
+      }
     }
+  }
+
+  /** 準備工作資料夾：清掉員工不該留的設定檔，放入前置任務成果的副本 */
+  prepareWorkspace(t, workspace) {
+    fs.mkdirSync(workspace, { recursive: true, mode: 0o700 });
+    for (const name of ['.claude', 'CLAUDE.md', '.mcp.json', DEPS_DIR]) fs.rmSync(path.join(workspace, name), { recursive: true, force: true });
+    const deps = this.store.deps(t.id).map((d) => this.store.get(d)).filter(Boolean);
+    const depsContext = [];
+    for (const d of deps) {
+      const relDir = `${DEPS_DIR}/T-${d.id}`;
+      const target = path.join(workspace, relDir);
+      fs.mkdirSync(target, { recursive: true });
+      // 只複製登記過的交付物（每個檔名最新的版本），而且用安全讀取，不跟隨捷徑檔
+      const latest = new Map();
+      for (const f of this.store.deliverables(d.id)) latest.set(f.path, f);
+      for (const f of latest.values()) {
+        if (f.path === '員工回報.md' && latest.size > 1) continue;
+        try {
+          const buf = safeReadFile(this.store.workspaceFor(d.id), f.path);
+          fs.mkdirSync(path.dirname(path.join(target, f.path)), { recursive: true });
+          fs.writeFileSync(path.join(target, f.path), buf);
+        } catch { /* 前置檔案不見了就略過，員工會在回報說明 */ }
+      }
+      depsContext.push({ id: d.id, title: d.title, agentId: d.agentId, relDir });
+    }
+    return depsContext;
   }
 
   startTask(t, budgetUsd, s) {
     const workspace = this.store.workspaceFor(t.id);
-    fs.mkdirSync(workspace, { recursive: true });
-    const deps = this.store.deps(t.id).map((d) => this.store.get(d)).filter(Boolean);
-    const depsContext = deps.map((d) => ({ id: d.id, title: d.title, agentId: d.agentId, workspace: this.store.workspaceFor(d.id) }));
+    const depsContext = this.prepareWorkspace(t, workspace);
     const attempts = t.attempts + 1;
-    this.store.setStatus(t.id, 'running', { startedAt: this.iso(), attempts, workspace, lastError: null });
+    const startedAt = this.iso();
+    const runId = Number(this.db.prepare('INSERT INTO task_runs (task_id, attempt, started_at, reserved_usd) VALUES (?,?,?,?)').run(t.id, attempts, startedAt, budgetUsd).lastInsertRowid);
+    this.store.setStatus(t.id, 'running', { startedAt, attempts, workspace, lastError: null });
     this.store.log(t.id, 'dispatch', `第 ${attempts} 次執行，預算上限 US$${budgetUsd.toFixed(2)}，執行器 ${this.executor.name}`);
+    const entry = { runId, kill: () => {}, agentId: t.agentId, reservedUsd: budgetUsd, startedAtMs: this.now() };
+    this.running.set(t.id, entry);
     const handle = this.executor.run(this.store.get(t.id), {
-      workspace, budgetUsd, timeoutMs: (Number(s.taskTimeoutMin) || 20) * 60000,
-      addDirs: depsContext.map((d) => d.workspace).filter((d) => fs.existsSync(d)), depsContext,
+      workspace, budgetUsd, timeoutMs: (Number(s.taskTimeoutMin) || 20) * 60000, depsContext,
       onActivity: (tool) => {
         const r = this.running.get(t.id);
-        if (!r || this.stopped) return;
+        if (!r || r.runId !== runId || this.stopped) return;
         r.activity = { tool, at: this.iso() };
         this.store.changed('activity', { taskId: t.id, tool });
       },
     });
-    this.running.set(t.id, { kill: handle.kill, agentId: t.agentId, reservedUsd: budgetUsd });
-    return handle.done.then((r) => this.finishTask(t.id, r)).catch((e) => this.finishTask(t.id, { ok: false, error: String(e && e.message) }));
+    entry.kill = handle.kill;
+    if (handle.pid) this.db.prepare('UPDATE task_runs SET pid = ? WHERE id = ?').run(handle.pid, runId);
+    // 結束處理再出錯也要接住：記錄並把任務標失敗，絕不讓例外變成未處理而讓伺服器停掉
+    return handle.done
+      .then((r) => this.finishTask(t.id, runId, r))
+      .catch((e) => this.finishTask(t.id, runId, { ok: false, error: String(e && e.message) }))
+      .catch((e) => {
+        try {
+          this.running.delete(t.id);
+          this.closeRun(runId, { costUsd: null, outcome: 'error', estimated: true });
+          this.store.setStatus(t.id, 'failed', { finishedAt: this.iso(), lastError: `結束處理失敗：${e && e.message}` });
+          this.store.notify('error', `任務 #${t.id} 結束處理失敗`, String(e && e.message), { taskId: t.id, agentId: t.agentId });
+        } catch { /* 資料庫已關閉等情況 */ }
+      });
   }
 
-  // 執行被中斷（逾時、緊急停止、伺服器重啟）時，執行器拿不到實際花費。
-  // 為了不讓預算少算，保守地把這次的預算上限當成已花費，並在紀錄寫明是估計值。
-  chargeUnknownCost(id, reservedUsd, why) {
-    const t = this.store.get(id);
-    if (!t || !(reservedUsd > 0)) return;
-    this.db.prepare('UPDATE tasks SET cost_usd = COALESCE(cost_usd, 0) + ?, updated_at = ? WHERE id = ?').run(reservedUsd, this.iso(), id);
-    this.store.log(id, 'cost_estimate', `${why}，實際花費無法取得；保守以本次預算上限 US$${reservedUsd.toFixed(2)} 計入（估計值）`);
+  /** 結束一輪執行。拿不到實際花費時保留預留金額（估計值）；執行器根本沒啟動時記 0。只處理一次。 */
+  closeRun(runId, { costUsd, outcome, estimated = false, ranExecutor = true }) {
+    const run = this.db.prepare('SELECT * FROM task_runs WHERE id = ?').get(runId);
+    if (!run || run.finished_at) return 0;
+    const cost = costUsd != null ? costUsd : ranExecutor ? run.reserved_usd : 0;
+    const est = costUsd == null && (ranExecutor || estimated) ? 1 : 0;
+    this.db.prepare('UPDATE task_runs SET finished_at = ?, cost_usd = ?, estimated = ?, outcome = ? WHERE id = ?').run(this.iso(), cost, est, outcome, runId);
+    this.db.prepare('UPDATE tasks SET cost_usd = COALESCE(cost_usd, 0) + ? WHERE id = ?').run(cost, run.task_id);
+    return cost;
   }
 
-  finishTask(id, r) {
+  finishTask(id, runId, r) {
     if (this.stopped) return; // 伺服器關閉中，交給下次啟動的 recover() 處理
-    const reservedUsd = this.running.get(id)?.reservedUsd || 0;
+    const entry = this.running.get(id);
+    // 已經不是這一輪（例如緊急停止後又重新開始），舊程序的結束不能影響新的一輪
+    if (entry && entry.runId !== runId) { this.closeRun(runId, { costUsd: r.costUsd ?? null, outcome: 'superseded', ranExecutor: r.ranExecutor !== false }); return; }
     this.running.delete(id);
+    const ranExecutor = r.ranExecutor !== false;
+    const cost = this.closeRun(runId, { costUsd: r.costUsd ?? null, outcome: r.ok ? 'ok' : r.killed ? 'killed' : 'failed', ranExecutor });
+    if (r.costUsd == null && ranExecutor && cost > 0) {
+      this.store.log(id, 'cost_estimate', `${r.killed ? '任務被中止' : '執行器沒有回報花費'}，實際花費無法取得；保守以本次預算上限 US$${cost.toFixed(2)} 計入（估計值）`);
+    }
     const t = this.store.get(id);
     if (!t || t.status !== 'running') return; // 已被緊急停止等改變
-    if (r.costUsd == null && r.ranExecutor !== false) {
-      this.chargeUnknownCost(id, reservedUsd, r.killed ? '任務被中止' : '執行器沒有回報花費');
-      r = { ...r, costUsd: null };
-      Object.assign(t, this.store.get(id));
-    }
     const finishedAt = this.iso();
     const workspace = this.store.workspaceFor(id);
     if (r.resultText) {
-      fs.mkdirSync(workspace, { recursive: true });
-      fs.writeFileSync(path.join(workspace, '員工回報.md'), `# 任務 #${id} 員工回報\n\n${r.resultText}\n`);
+      try {
+        fs.mkdirSync(workspace, { recursive: true });
+        fs.writeFileSync(path.join(workspace, '員工回報.md'), `# 任務 #${id} 員工回報\n\n${r.resultText}\n`);
+      } catch (err) { this.store.log(id, 'warning', `無法寫入員工回報：${err.message}`); }
     }
-    const deliverables = this.store.collectDeliverables(id);
-    const realFiles = deliverables.filter((d) => d.path !== '員工回報.md');
-    const base = { finishedAt, costUsd: (t.costUsd || 0) + (r.costUsd || 0) || r.costUsd, tokens: (t.tokens || 0) + (r.tokens || 0) || r.tokens, sessionId: r.sessionId, resultText: r.resultText || t.resultText };
+    const { fresh, warnings } = this.store.collectDeliverables(id);
+    if (warnings.length) this.store.log(id, 'warning', `交付物掃描注意事項：${warnings.slice(0, 10).join('；')}`);
+    // 只有這一輪新產生或改過的檔案才算這次交付；退回重做時沒有新檔案不算完成
+    const realFiles = fresh.filter((f) => f !== '員工回報.md');
+    const base = { finishedAt, tokens: (t.tokens || 0) + (r.tokens || 0) || r.tokens, sessionId: r.sessionId, resultText: r.resultText || t.resultText };
 
     if (r.ok && realFiles.length) {
       this.store.setStatus(id, 'review', { ...base, lastError: null, reviewStatus: 'pending' });
@@ -170,8 +258,8 @@ export class Scheduler {
       this.fireEventTriggers(this.store.get(id));
       return;
     }
-    const error = r.ok ? '執行結束，但工作資料夾裡沒有任何成果檔案，不算完成' : r.error || '執行失敗';
-    if (t.attempts < t.maxAttempts && !r.killed) {
+    const error = r.ok ? '執行結束，但這一輪沒有產生或修改任何成果檔案，不算完成' : r.error || '執行失敗';
+    if (t.attempts < t.maxAttempts && !r.killed && ranExecutor) {
       const notBefore = new Date(this.now() + 60000 * t.attempts).toISOString();
       this.store.setStatus(id, 'queued', { ...base, finishedAt: null, lastError: error, notBefore });
       this.store.notify('warning', `任務 #${id} 第 ${t.attempts} 次失敗，稍後重試`, error, { taskId: id, agentId: t.agentId });
@@ -187,7 +275,8 @@ export class Scheduler {
       for (const [id, r] of this.running) {
         r.kill('緊急停止');
         this.running.delete(id);
-        this.chargeUnknownCost(id, r.reservedUsd, '緊急停止中止執行');
+        const cost = this.closeRun(r.runId, { costUsd: null, outcome: 'killed' });
+        this.store.log(id, 'cost_estimate', `緊急停止中止執行，實際花費無法取得；保守以本次預算上限 US$${cost.toFixed(2)} 計入（估計值）`);
         this.store.setStatus(id, 'paused', { statusBeforePause: 'queued', lastError: '老闆按下緊急停止，任務已中止' });
       }
       this.store.notify('error', '已啟動緊急停止', '所有執行中的任務已中止，新任務不會派發。');
@@ -208,7 +297,12 @@ export class Scheduler {
       const next = sc.kind === 'interval' ? nowMs + sc.every_minutes * 60000 : nextDailyRun(sc.at_time, nowMs);
       this.db.prepare('UPDATE schedules SET next_run_at = ?, last_run_at = ? WHERE id = ?').run(next ? new Date(next).toISOString() : null, new Date(nowMs).toISOString(), sc.id);
       if (open) continue;
-      this.store.create({ title: sc.title, instructions: sc.instructions, acceptance: sc.acceptance, agentId: sc.agent_id, source: 'schedule', scheduleId: sc.id, requiresApproval: Boolean(sc.requires_approval) });
+      try {
+        this.store.create({ title: sc.title, instructions: sc.instructions, acceptance: sc.acceptance, agentId: sc.agent_id, source: 'schedule', scheduleId: sc.id, requiresApproval: Boolean(sc.requires_approval) });
+      } catch (err) {
+        // 單一排程出錯（例如員工已不在名冊）不影響其他排程與派工
+        this.store.notify('error', `排程 #${sc.id}「${sc.title}」無法建立任務`, err.message);
+      }
     }
   }
 
@@ -217,10 +311,23 @@ export class Scheduler {
     const rows = this.db.prepare("SELECT * FROM schedules WHERE enabled = 1 AND kind = 'on_delivered' AND trigger_agent_id = ?").all(task.agentId);
     for (const sc of rows) {
       if (task.scheduleId === sc.id) continue; // 不自己觸發自己
-      this.store.create({
-        title: `${sc.title}（接續任務 #${task.id}）`, instructions: `${sc.instructions}\n\n請參考任務 #${task.id}「${task.title}」的成果。`,
-        acceptance: sc.acceptance, agentId: sc.agent_id, source: 'schedule', scheduleId: sc.id, dependsOn: [task.id], requiresApproval: Boolean(sc.requires_approval),
-      });
+      // 接續鏈太長代表排程互相觸發，停下來請老闆決定，避免無限派工花錢
+      if (task.triggerDepth >= MAX_TRIGGER_DEPTH) {
+        this.store.notify('warning', `排程 #${sc.id} 沒有接續觸發`, `任務 #${task.id} 已經是第 ${task.triggerDepth} 層接續任務，可能是排程互相觸發，已停止自動接續。`, { taskId: task.id });
+        continue;
+      }
+      // 同一件任務被退回重做或重跑後再次交付，不重複觸發
+      const fired = this.db.prepare('INSERT OR IGNORE INTO schedule_fires (schedule_id, source_task_id, at) VALUES (?,?,?)').run(sc.id, task.id, this.iso()).changes;
+      if (!fired) continue;
+      try {
+        this.store.create({
+          title: `${sc.title}（接續任務 #${task.id}）`.slice(0, 200), instructions: `${sc.instructions}\n\n請參考任務 #${task.id}「${task.title}」的成果。`,
+          acceptance: sc.acceptance, agentId: sc.agent_id, source: 'schedule', scheduleId: sc.id, dependsOn: [task.id], requiresApproval: Boolean(sc.requires_approval),
+          triggerDepth: task.triggerDepth + 1,
+        });
+      } catch (err) {
+        this.store.notify('error', `排程 #${sc.id}「${sc.title}」無法建立接續任務`, err.message);
+      }
     }
   }
 }

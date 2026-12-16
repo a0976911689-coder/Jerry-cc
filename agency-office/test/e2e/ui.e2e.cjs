@@ -145,6 +145,24 @@ async function waitUntil(fn, timeoutMs, label) {
   await page.screenshot({ path: `${OUT}/06-會議紀錄.png` });
   await page.click('#modalClose');
 
+  // 批准前會顯示完整內容與「AI 自動產生」提醒，不會一鍵直接批准
+  if (pend) {
+    await page.click('[data-tab="tasks"]').catch(() => {});
+    await page.selectOption('#fTask', 'pending_approval').catch(() => {});
+    await sleep(300);
+    await page.evaluate((id) => document.querySelector(`[data-task-act="approve"][data-id="${id}"]`)?.click(), pend.id);
+    await page.waitForSelector('#confirmApprove', { timeout: 5000 }).catch(() => {});
+    const modalText = await page.textContent('#modal').catch(() => '');
+    check('批准前顯示完整內容，並標示是自動產生的任務', /自動產生/.test(modalText) && /任務內容/.test(modalText));
+    const stillPending = (await getJson(page, `/api/tasks/${pend.id}`)).status === 'pending_approval';
+    check('只按「批准」不會直接執行，要再按確認', stillPending);
+    await page.screenshot({ path: `${OUT}/12-批准前確認內容.png` });
+    await page.click('#confirmApprove').catch(() => {});
+    await waitUntil(async () => (await getJson(page, `/api/tasks/${pend.id}`)).status !== 'pending_approval', 8000, '批准生效');
+    check('確認後才批准', (await getJson(page, `/api/tasks/${pend.id}`)).status !== 'pending_approval');
+    await page.click('#modalClose').catch(() => {});
+  }
+
   // 7. 失敗任務
   const failed = (await getJson(page, '/api/tasks')).find((x) => x.title.includes('會失敗'));
   check('執行失敗的任務會重試並留下錯誤原因', failed && failed.lastError && failed.lastError.includes('模擬失敗'), failed && failed.statusLabel);

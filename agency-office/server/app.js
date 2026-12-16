@@ -51,13 +51,22 @@ function serveFile(res, file) {
   });
 }
 
-export function createApp(monitor, { allowedHosts = ['localhost', '127.0.0.1', '[::1]'] } = {}) {
+export function createApp(monitor, { allowedHosts = ['localhost', '127.0.0.1', '[::1]'], token = null } = {}) {
+  const hasToken = (req) => {
+    if (req.headers['x-agency-token'] === token) return true;
+    const m = /(?:^|;\s*)agency_token=([^;]+)/.exec(String(req.headers.cookie || ''));
+    try { return Boolean(m) && decodeURIComponent(m[1]) === token; } catch { return false; }
+  };
   const allowed = new Set(allowedHosts.map((h) => h.toLowerCase()));
   const clients = new Set();
   const { store, scheduler, meetings, db } = monitor;
   const broadcast = (event, data) => {
     const payload = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
-    for (const c of clients) c.write(payload);
+    for (const c of clients) {
+      // 連線太慢、資料積在記憶體裡的就斷線，瀏覽器會自動重連並重新取得完整資料
+      if (c.writableLength > 4 * 1024 * 1024) { c.end(); clients.delete(c); continue; }
+      c.write(payload);
+    }
   };
 
   monitor.on('snapshot', (snap, events) => {
@@ -94,17 +103,20 @@ export function createApp(monitor, { allowedHosts = ['localhost', '127.0.0.1', '
 
   // 任務
   on('GET', '/api/tasks', (_, q) => store.list({ status: q.get('status') ? q.get('status').split(',') : undefined, agentId: q.get('agent') || undefined, limit: 500 }));
-  on('POST', '/api/tasks', (_, __, body) => store.create({ ...body, source: 'boss' }));
+  // 只接受老闆可以填的欄位，不能從外部指定會議、排程、重試次數等內部欄位
+  const pick = (b, keys) => Object.fromEntries(keys.filter((k) => Object.hasOwn(b, k)).map((k) => [k, b[k]]));
+  const str = (v) => (v === undefined || v === null ? '' : typeof v === 'string' ? v : (() => { throw new HttpError(400, '文字欄位格式錯誤'); })());
+  on('POST', '/api/tasks', (_, __, body) => store.create({ ...pick(body, ['title', 'instructions', 'acceptance', 'agentId', 'priority', 'dueAt', 'dependsOn']), source: 'boss' }));
   on('GET', '/api/tasks/:id', ({ id }) => store.detail(Number(id)));
-  on('POST', '/api/tasks/:id/approve', ({ id }, _, b) => store.approve(Number(id), b.note));
-  on('POST', '/api/tasks/:id/cancel', ({ id }, _, b) => store.cancel(Number(id), b.note));
+  on('POST', '/api/tasks/:id/approve', ({ id }, _, b) => store.approve(Number(id), str(b.note)));
+  on('POST', '/api/tasks/:id/cancel', ({ id }, _, b) => store.cancel(Number(id), str(b.note)));
   on('POST', '/api/tasks/:id/pause', ({ id }) => store.pause(Number(id)));
   on('POST', '/api/tasks/:id/resume', ({ id }) => store.resume(Number(id)));
-  on('POST', '/api/tasks/:id/retry', ({ id }, _, b) => store.retry(Number(id), b.note || undefined));
+  on('POST', '/api/tasks/:id/retry', ({ id }, _, b) => store.retry(Number(id), str(b.note) || undefined));
   on('POST', '/api/tasks/:id/priority', ({ id }, _, b) => store.setPriority(Number(id), b.priority));
-  on('POST', '/api/tasks/:id/edit', ({ id }, _, b) => store.edit(Number(id), b));
+  on('POST', '/api/tasks/:id/edit', ({ id }, _, b) => store.edit(Number(id), pick(b, ['title', 'instructions', 'acceptance', 'dueAt'])));
   on('POST', '/api/tasks/:id/reassign', ({ id }, _, b) => store.reassign(Number(id), String(b.agentId || '')));
-  on('POST', '/api/tasks/:id/review', ({ id }, _, b) => store.review(Number(id), b.verdict, String(b.note || '')));
+  on('POST', '/api/tasks/:id/review', ({ id }, _, b) => store.review(Number(id), b.verdict, str(b.note)));
 
   // 對員工直接下指令
   on('POST', '/api/agents/:id/command', ({ id }, _, b) => {
@@ -166,7 +178,8 @@ export function createApp(monitor, { allowedHosts = ['localhost', '127.0.0.1', '
     } else throw new HttpError(400, '排程類型只能是 interval、daily、on_delivered');
     const r = db.prepare(`INSERT INTO schedules (title, agent_id, instructions, acceptance, kind, every_minutes, at_time, trigger_agent_id, enabled, requires_approval, next_run_at, created_at)
       VALUES (?,?,?,?,?,?,?,?,1,?,?,?)`).run(title, agentId, String(b.instructions || ''), String(b.acceptance || ''), b.kind, every, atTime, trigger,
-      b.requiresApproval ? 1 : 0, next ? new Date(next).toISOString() : null, new Date(nowMs).toISOString());
+      // 排程產生的任務預設要老闆批准；只有老闆明確勾選「不用批准」才自動執行
+      b.requiresApproval === false ? 0 : 1, next ? new Date(next).toISOString() : null, new Date(nowMs).toISOString());
     store.bossAction('schedule', { agentId, note: `排程 #${r.lastInsertRowid}：${title}` });
     return listSchedules().find((s) => s.id === Number(r.lastInsertRowid));
   });
@@ -211,21 +224,22 @@ export function createApp(monitor, { allowedHosts = ['localhost', '127.0.0.1', '
 
   // 通知
   on('GET', '/api/notifications', (_, q) => store.notifications({ unreadOnly: q.get('unread') === '1' }));
-  on('POST', '/api/notifications/read', (_, __, b) => { store.markRead(b.all ? 'all' : (b.ids || []).map(Number)); monitor.rebuild(); return { ok: true }; });
+  on('POST', '/api/notifications/read', (_, __, b) => { if (!b.all && b.ids !== undefined && !Array.isArray(b.ids)) throw new HttpError(400, 'ids 必須是陣列');
+    store.markRead(b.all ? 'all' : (b.ids || []).map(Number).filter(Number.isInteger)); monitor.rebuild(); return { ok: true }; });
 
   // 設定、預算、緊急停止
   on('GET', '/api/settings', () => ({ settings: getSettings(db), budget: scheduler.budgetState(), executorAvailable: scheduler.executorAvailable }));
   on('POST', '/api/settings', (_, __, b) => {
-    const rules = {
+    const rules = Object.assign(Object.create(null), {
       dailyBudgetUsd: (v) => Number.isFinite(v) && v >= 0 && v <= 1000,
       taskBudgetUsd: (v) => Number.isFinite(v) && v >= 0.1 && v <= 100,
       concurrency: (v) => Number.isInteger(v) && v >= 1 && v <= 8,
       executorEnabled: (v) => typeof v === 'boolean',
       autoApproveSystemTasks: (v) => typeof v === 'boolean',
       taskTimeoutMin: (v) => Number.isInteger(v) && v >= 1 && v <= 180,
-    };
+    });
     for (const [k, v] of Object.entries(b)) {
-      if (!rules[k]) throw new HttpError(400, `不能修改的設定：${k}`);
+      if (!Object.hasOwn(rules, k)) throw new HttpError(400, `不能修改的設定：${String(k).slice(0, 40)}`);
       if (!rules[k](v)) throw new HttpError(400, `設定值不合法：${k}`);
     }
     for (const [k, v] of Object.entries(b)) setSetting(db, k, v);
@@ -245,9 +259,24 @@ export function createApp(monitor, { allowedHosts = ['localhost', '127.0.0.1', '
     if (!allowed.has(host)) return sendJson(res, 403, { error: '不允許的 Host' });
     let url;
     try { url = new URL(req.url, 'http://localhost'); } catch { return sendJson(res, 400, { error: '網址格式錯誤' }); }
+    // 防止被其他網站用 iframe 包起來誘導點擊
+    res.setHeader('x-frame-options', 'DENY');
+    res.setHeader('referrer-policy', 'no-referrer');
+    res.setHeader('cross-origin-opener-policy', 'same-origin');
+    if (!url.pathname.startsWith('/api/deliverables/')) res.setHeader('content-security-policy', "frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+
+    // 有設定通行碼（AGENCY_TOKEN）時，每個請求都要帶通行碼
+    if (token) {
+      if (req.method === 'GET' && url.searchParams.get('token') === token && !url.pathname.startsWith('/api/')) {
+        res.writeHead(302, { location: url.pathname, 'set-cookie': `agency_token=${encodeURIComponent(token)}; HttpOnly; SameSite=Strict; Path=/` });
+        return res.end();
+      }
+      if (!hasToken(req)) return sendJson(res, 401, { error: '需要通行碼：請用終端機顯示的網址開啟' });
+    }
 
     try {
       if (url.pathname === '/api/stream' && req.method === 'GET') {
+        if (clients.size >= 20) throw new HttpError(503, '即時連線太多，請關掉多餘的分頁');
         res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store', connection: 'keep-alive' });
         res.write('retry: 3000\n\n');
         if (monitor.snapshot) res.write(`event: snapshot\ndata: ${JSON.stringify(monitor.snapshot)}\n\n`);
@@ -274,11 +303,12 @@ export function createApp(monitor, { allowedHosts = ['localhost', '127.0.0.1', '
         if (req.method === 'POST') {
           // 防跨站請求：必須帶自訂標頭（瀏覽器跨站送不出來），Origin 也要是本站
           if (req.headers['x-agency-request'] !== '1') throw new HttpError(403, '缺少 X-Agency-Request 標頭');
+          // 有 Origin 時必須和本站完全相同（協定、主機、埠號）
           const origin = req.headers.origin;
           if (origin) {
             let oh = '';
-            try { oh = new URL(origin).hostname.toLowerCase(); } catch { /* 無效 */ }
-            if (!allowed.has(oh) && !allowed.has(`[${oh}]`)) throw new HttpError(403, '不允許的來源');
+            try { const o = new URL(origin); oh = o.protocol === 'http:' ? o.host.toLowerCase() : ''; } catch { /* 無效 */ }
+            if (oh !== String(req.headers.host || '').toLowerCase()) throw new HttpError(403, '不允許的來源');
           }
         } else if (req.method !== 'GET') throw new HttpError(405, '不支援的方法');
         if (!monitor.snapshot) throw new HttpError(503, '系統啟動中');

@@ -6,7 +6,7 @@ export class FakeExecutor {
   constructor(behavior = () => undefined) {
     this.name = 'fake';
     // behavior 回傳 undefined 時用預設：寫一個成果檔、成功、花 0.1 美元
-    this.behavior = (task, opts) => behavior(task, opts) || { files: { '成果.md': '測試成果' }, ok: true, costUsd: 0.1 };
+    this.behavior = (task, opts) => behavior(task, opts) || { files: { '成果.md': `測試成果（第 ${this.calls.length} 次呼叫）` }, ok: true, costUsd: 0.1 };
     this.calls = [];
     this.pending = new Map();
   }
@@ -27,7 +27,7 @@ export class FakeExecutor {
     if (opts.onActivity) for (const tool of this.tools || []) opts.onActivity(tool);
     this.pending.set(task.id, finish);
     if (!this.manual) setImmediate(() => { this.pending.delete(task.id); finish(); });
-    return { done, kill: () => { killed = true; resolveFn({ ok: false, error: '被中止', killed: true }); } };
+    return { pid: null, done, kill: () => { killed = true; resolveFn({ ok: false, error: '被中止', killed: true }); } };
   }
   /** manual 模式下手動讓某個任務完成 */
   complete(id) { const f = this.pending.get(id); this.pending.delete(id); if (f) f(); }

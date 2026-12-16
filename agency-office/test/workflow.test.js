@@ -61,7 +61,7 @@ test('只回文字、沒有成果檔案：不算完成，重試後失敗', async
   await tick();
   let x = store.get(t.id);
   assert.equal(x.status, 'queued', '第一次失敗後排回重試');
-  assert.match(x.lastError, /沒有任何成果檔案/);
+  assert.match(x.lastError, /沒有產生或修改任何成果檔案/);
   await tick();
   assert.equal(store.get(t.id).status, 'queued', '還沒到重試時間，不會馬上再跑');
   clock.t += 61000;
@@ -277,7 +277,7 @@ test('API：派工、操作、設定驗證、緊急停止、報告、績效、�
     const dl = detail.deliverables.find((d) => d.path === '成果.md');
     const file = await fetch(`${base}/api/deliverables/${dl.id}/file`);
     assert.equal(file.headers.get('content-type'), 'text/plain; charset=utf-8');
-    assert.equal(await file.text(), '測試成果');
+    assert.match(await file.text(), /^測試成果/);
     assert.equal((await post(`/api/tasks/${task.id}/review`, { verdict: 'accept' })).status, 200);
     // 指令與警告
     const cmd = await post('/api/agents/Content%20Creator/command', { text: '整理本週重點' });
