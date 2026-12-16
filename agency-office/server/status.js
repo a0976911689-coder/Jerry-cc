@@ -10,6 +10,7 @@ export const AGENT_STATUS = {
   retrying: { label: '等待重試', order: 4 },
   budget: { label: '預算用完暫停', order: 5 },
   queued: { label: '排隊中', order: 6 },
+  paused: { label: '任務已暫停', order: 7 },
   offline: { label: '未啟動', order: 7 },
   unknown: { label: '狀態未知', order: 8 },
   error: { label: '異常', order: 9 },
@@ -100,6 +101,7 @@ export function buildOffice(registryAgents, runs, { now = Date.now(), timeZone =
       else if (budgetBlocked) status = 'budget';
       else status = 'queued';
     }
+    else if (myTasks.some((t) => t.status === 'paused')) status = 'paused';
     else if (unknown.length) status = 'unknown';
     else if (lastOk === false) status = 'error';
     else if (lastOk === true && taipeiDay(lastEnd, timeZone) === today) status = 'done';
@@ -195,6 +197,7 @@ export function summarize(agents, runs, today, timeZone = 'Asia/Taipei', tasks =
     retrying: count('retrying'),
     budgetBlocked: count('budget'),
     queued: count('queued'),
+    paused: count('paused'),
     waitingApproval: count('waiting_approval'),
     runsStartedToday: runsToday.length,
     completedToday: finishedToday.filter((r) => r.status === 'completed').length + tasksDoneToday.length,

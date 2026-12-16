@@ -16,7 +16,7 @@ export const fmtSize = (b) => (b < 1024 ? `${b} B` : b < 1048576 ? `${(b / 1024)
 
 export const AGENT_STATUS_CLASS = {
   working: 's-working', meeting: 's-meeting', waiting_approval: 's-approval', waiting: 's-waiting',
-  retrying: 's-waiting', budget: 's-approval', queued: 's-queued', offline: 's-offline', unknown: 's-unknown', error: 's-error', done: 's-done', idle: 's-idle',
+  retrying: 's-waiting', budget: 's-approval', queued: 's-queued', paused: 's-offline', offline: 's-offline', unknown: 's-unknown', error: 's-error', done: 's-done', idle: 's-idle',
 };
 export const TASK_STATUS_CLASS = {
   pending_approval: 's-approval', blocked: 's-waiting', queued: 's-idle', running: 's-working', review: 's-review',

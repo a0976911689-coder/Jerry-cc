@@ -10,7 +10,7 @@ const state = { snap: null, tab: 'overview', drawerId: null, office: null, perfP
 
 const RUN_LABEL = { running: '執行中', completed: '已完成', failed: '失敗', interrupted: '已中斷', unknown: '狀態未知' };
 const AGENT_STATUS_LABEL = {
-  working: '執行中', meeting: '開會中', waiting_approval: '等待批准', waiting: '等待其他代理', retrying: '等待重試', budget: '預算用完暫停', queued: '排隊中', offline: '未啟動',
+  working: '執行中', meeting: '開會中', waiting_approval: '等待批准', waiting: '等待其他代理', retrying: '等待重試', budget: '預算用完暫停', queued: '排隊中', paused: '任務已暫停', offline: '未啟動',
   unknown: '狀態未知', error: '異常', done: '今日已交付', idle: '待命',
 };
 
@@ -81,7 +81,7 @@ function renderKpis() {
 
 function renderLegend() {
   const s = state.snap.summary;
-  const counts = { working: s.working, meeting: s.meeting, waiting_approval: s.waitingApproval, waiting: s.waiting, retrying: s.retrying, budget: s.budgetBlocked, queued: s.queued, offline: s.offline, unknown: s.unknown, error: s.error, done: s.doneToday, idle: s.idle };
+  const counts = { working: s.working, meeting: s.meeting, waiting_approval: s.waitingApproval, waiting: s.waiting, retrying: s.retrying, budget: s.budgetBlocked, queued: s.queued, paused: s.paused, offline: s.offline, unknown: s.unknown, error: s.error, done: s.doneToday, idle: s.idle };
   $('#legend').innerHTML = Object.entries(AGENT_STATUS_LABEL).map(([k, label]) => `<span class="lg"><i class="${AGENT_STATUS_CLASS[k]}"></i>${esc(label)} ${fmtNum(counts[k])}</span>`).join('');
 }
 

@@ -404,6 +404,9 @@ test('員工有排隊任務時不顯示待命：排隊中、等待重試、預�
   monitor.rebuild();
   assert.equal(st('Frontend Developer'), 'budget');
   assert.equal(monitor.snapshot.summary.budgetBlocked, 1);
+  store.pause(t.id);
+  monitor.rebuild();
+  assert.equal(st('Frontend Developer'), 'paused', '有暫停中的任務不顯示待命');
   const { activityOf } = await import('../server/status.js');
   assert.ok(!activityOf(null).label.includes('思考'), '沒有工具紀錄時不說「思考中」');
 });
