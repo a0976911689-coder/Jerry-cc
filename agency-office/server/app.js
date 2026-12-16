@@ -8,6 +8,7 @@ import { HttpError } from './tasks.js';
 import { getSettings, setSetting, DEFAULT_SETTINGS } from './db.js';
 import { buildDailyReport, buildPerformance } from './report.js';
 import { nextDailyRun } from './scheduler.js';
+import { buildWelcome, answerQuestion, QUESTIONS } from './secretary.js';
 
 const WEB_DIR = path.join(APP_ROOT, 'web');
 const VENDOR = { '/vendor/three/': path.join(APP_ROOT, 'node_modules', 'three') };
@@ -106,6 +107,12 @@ export function createApp(monitor, { allowedHosts = ['localhost', '127.0.0.1', '
     };
   });
   on('GET', '/api/runs', () => monitor.snapshot.runs);
+  // Claude Code Hooks：接收工作階段、子代理、工具使用事件（只記錄，不會派工、不花錢）
+  on('POST', '/api/hooks/event', (_, __, b) => {
+    try { return monitor.ingestHook(b); } catch (err) { throw new HttpError(400, err.message); }
+  });
+  on('GET', '/api/instances', () => ({ instances: monitor.hooks.instances({ limit: 200 }), note: '這是實際執行中的代理工作實例；已註冊的代理角色請看 /api/agents' }));
+  on('GET', '/api/hooks/events', (_, q) => monitor.hooks.events({ sessionId: q.get('session') || undefined, limit: 200 }));
   on('GET', '/api/events', () => monitor.snapshot.events);
 
   // 任務
@@ -116,7 +123,9 @@ export function createApp(monitor, { allowedHosts = ['localhost', '127.0.0.1', '
   on('POST', '/api/tasks', (_, __, body) => {
     const b = pick(body, ['title', 'instructions', 'acceptance', 'agentId', 'priority', 'dueAt', 'dependsOn']);
     for (const k of ['title', 'instructions', 'acceptance', 'agentId']) if (b[k] !== undefined) b[k] = str(b[k]);
-    return store.create({ ...b, source: 'boss' });
+    // 外部（例如 Claude 連接器）只能把任務設成「要批准」，不能跳過批准
+    const requiresApproval = body && body.requiresApproval === true ? true : undefined;
+    return store.create({ ...b, requiresApproval, source: 'boss' });
   });
   on('GET', '/api/tasks/:id', ({ id }) => store.detail(Number(id)));
   on('POST', '/api/tasks/:id/approve', ({ id }, _, b) => store.approve(Number(id), str(b.note)));
@@ -147,6 +156,30 @@ export function createApp(monitor, { allowedHosts = ['localhost', '127.0.0.1', '
       openTasks: open.map((t) => ({ id: t.id, title: t.title, statusLabel: t.statusLabel, attempts: t.attempts, lastError: t.lastError, dueAt: t.dueAt })),
       recentDeliverables: open.flatMap((t) => store.deliverables(t.id)).slice(0, 20),
     };
+  });
+  // 問員工：依實際紀錄回答（不呼叫 AI、不花錢）
+  on('GET', '/api/questions', () => QUESTIONS);
+  on('POST', '/api/agents/:id/ask', ({ id }, _, b) => {
+    const a = agentOr404(id);
+    const question = str(b.question);
+    if (!Object.hasOwn(QUESTIONS, question)) throw new HttpError(400, '不支援的問題');
+    store.bossAction('ask', { agentId: id, note: QUESTIONS[question] });
+    return answerQuestion({ question, agent: a, tasks: store.list({ agentId: id, limit: 200 }), runs: monitor.snapshot.runs.filter((r) => r.agentType === id), deliverablesOf: (tid) => store.deliverables(tid), nowMs: monitor.now() });
+  });
+  // 異常督導：逾期或失敗的任務，請員工提出原因與改善方案（會建立一件「要老闆批准」的任務，批准後才會花錢）
+  on('POST', '/api/agents/:id/supervise', ({ id }, _, b) => {
+    agentOr404(id);
+    const taskId = Number(b.taskId);
+    const t = store.get(taskId);
+    if (!t || t.agentId !== id) throw new HttpError(400, '請指定這位員工的任務');
+    const overdue = t.dueAt && Date.parse(t.dueAt) < monitor.now() && !['review', 'accepted', 'cancelled'].includes(t.status);
+    if (t.status !== 'failed' && !overdue) throw new HttpError(409, '只有失敗或逾期的任務需要異常督導');
+    store.bossAction('supervise', { agentId: id, taskId });
+    return store.create({
+      title: `異常督導：#${taskId} 原因與改善方案`.slice(0, 80), agentId: id, source: 'supervision', requiresApproval: true,
+      instructions: `任務 #${taskId}「${t.title}」目前${t.status === 'failed' ? `執行失敗（${t.lastError || '未記錄原因'}）` : '已逾期'}。請寫一份「原因與改善方案.md」：1. 依實際情況說明原因 2. 具體改善方案 3. 需要老闆提供什麼。不要虛構沒有發生的事。`,
+      acceptance: '交付「原因與改善方案.md」，原因要對得上任務紀錄',
+    });
   });
   on('POST', '/api/agents/:id/warn', ({ id }, _, b) => store.warn(id, String(b.note || '')));
 
@@ -216,10 +249,14 @@ export function createApp(monitor, { allowedHosts = ['localhost', '127.0.0.1', '
   // 報告與績效
   on('GET', '/api/report', () => {
     const s = getSettings(db);
-    return buildDailyReport({
-      tasks: store.list({ limit: 5000 }), deliverables: store.deliverables(), runs: monitor.lastRuns,
+    const tasks = store.list({ limit: 5000 });
+    const report = buildDailyReport({
+      tasks, deliverables: store.deliverables(), runs: monitor.hooks.mergeIntoRuns(monitor.lastRuns),
       agents: monitor.snapshot.agents, meetings: meetings.list(), sinceIso: s.previousVisitAt, nowMs: monitor.now(),
     });
+    // 營運秘書的接待報告（同一份資料，換成老闆進公司時看的格式）
+    report.welcome = buildWelcome({ report, agents: monitor.snapshot.agents, tasks, budget: scheduler.budgetState(), nowMs: monitor.now() });
+    return report;
   });
   on('POST', '/api/visit', () => {
     // 30 分鐘內重新整理頁面算同一次來訪，「上次來之後」的比較基準不會被洗掉
@@ -233,7 +270,7 @@ export function createApp(monitor, { allowedHosts = ['localhost', '127.0.0.1', '
   on('GET', '/api/performance', (_, q) => {
     const period = q.get('period') || 'week';
     if (!['day', 'week', 'month'].includes(period)) throw new HttpError(400, 'period 只能是 day、week、month');
-    return buildPerformance({ tasks: store.list({ limit: 5000 }), runs: monitor.lastRuns, agents: monitor.snapshot.agents, period, nowMs: monitor.now() });
+    return buildPerformance({ tasks: store.list({ limit: 5000 }), runs: monitor.hooks.mergeIntoRuns(monitor.lastRuns), agents: monitor.snapshot.agents, period, nowMs: monitor.now() });
   });
 
   // 通知

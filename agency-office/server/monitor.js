@@ -8,6 +8,7 @@ import { openDb, upsertRuns, recordScan, recentEvents, getSettings } from './db.
 import { TaskStore } from './tasks.js';
 import { Scheduler } from './scheduler.js';
 import { MeetingService } from './meetings.js';
+import { HookTracker } from './hooks.js';
 
 export class Monitor extends EventEmitter {
   /**
@@ -32,6 +33,11 @@ export class Monitor extends EventEmitter {
       agentExists: (id) => this.agentExists(id),
     });
     this.scheduler = new Scheduler({ db: this.db, store: this.store, executor, now, tickMs: config.tickMs || 3000 });
+    // Claude Code Hooks 即時事件（工作階段、子代理開始/結束、工具使用）
+    this.hooks = new HookTracker(this.db, {
+      now, staleAfterMs: config.staleAfterMs || 15 * 60 * 1000,
+      taskForSession: (sid) => { const r = this.db.prepare('SELECT id FROM tasks WHERE session_id = ?').get(sid); return r ? r.id : null; },
+    });
     const ids = new Set(this.registry.agents.map((a) => a.id));
     this.meetings = new MeetingService({
       db: this.db, store: this.store, now, agentExists: (id) => this.agentExists(id),
@@ -77,6 +83,13 @@ export class Monitor extends EventEmitter {
     return snap;
   }
 
+  /** 收到 Claude Code Hooks 事件：記錄並立即更新快照 */
+  ingestHook(body) {
+    const r = this.hooks.ingest(body);
+    this.rebuild();
+    return r;
+  }
+
   /** 只重算快照（任務變動時呼叫，不重讀紀錄檔） */
   rebuild({ events = [], scanMs } = {}) {
     const nowMs = this.now();
@@ -88,7 +101,8 @@ export class Monitor extends EventEmitter {
     const dispatchable = Boolean(settings.executorEnabled && !settings.emergencyStop && this.scheduler.executorAvailable);
     const b = this.scheduler.budgetState();
     const budgetBlocked = b.remainingUsd < Math.min(0.5, Number(settings.taskBudgetUsd) || 0.5);
-    const office = buildOffice(this.registry.agents, this.lastRuns, { now: nowMs, timeZone: this.config.timeZone, tasks, dispatchable, budgetBlocked });
+    const runs = this.hooks.mergeIntoRuns(this.lastRuns);
+    const office = buildOffice(this.registry.agents, runs, { now: nowMs, timeZone: this.config.timeZone, tasks, dispatchable, budgetBlocked });
     const problems = [...this.registry.problems, ...(this.fileErrors || []).map((e) => ({ file: e.file, reason: `紀錄檔讀取失敗：${e.reason}` }))];
     const unread = this.db.prepare('SELECT COUNT(*) AS n FROM notifications WHERE read = 0').get().n;
     this.snapshot = {
@@ -98,7 +112,8 @@ export class Monitor extends EventEmitter {
       summary: { ...office.summary, unreadNotifications: unread },
       departments: listDepartments(),
       agents: office.agents,
-      runs: this.lastRuns.slice().reverse().slice(0, 200),
+      runs: runs.slice().reverse().slice(0, 200),
+      instances: this.hooks.instances({ limit: 100 }),
       tasks: tasks.slice(0, 300),
       meetings: this.meetings.list().slice(0, 30),
       events: recentEvents(this.db, 50),
@@ -113,6 +128,7 @@ export class Monitor extends EventEmitter {
         concurrency: settings.concurrency,
         runningNow: this.scheduler.running.size,
         budget: this.scheduler.budgetState(),
+        hooksLastEventAt: this.hooks.lastEventAt(),
       },
       sources: {
         agentsDir: this.config.agentsDir,

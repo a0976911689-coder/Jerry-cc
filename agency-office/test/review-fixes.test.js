@@ -453,3 +453,52 @@ test('交付物：被略過的超大檔不佔合計額度', () => {
   assert.ok(names.includes('b-small.md'));
   assert.equal(names.filter((n) => n.startsWith('c-')).length, 4);
 });
+
+test('Hooks 事件：子代理開始→工具→結束，產生執行實例；結束不等於驗收；不存檔案內容', async () => {
+  const { monitor, db } = setup();
+  const sid = 'sess-1';
+  const send = (b) => monitor.ingestHook({ session_id: sid, cwd: '/x', ...b });
+  send({ hook_event_name: 'SessionStart', source: 'startup' });
+  send({ hook_event_name: 'SubagentStart', agent_id: 'a1', agent_type: 'Frontend Developer' });
+  send({ hook_event_name: 'PreToolUse', agent_id: 'a1', agent_type: 'Frontend Developer', tool_name: 'Grep', tool_input: { pattern: 'TODO' }, tool_use_id: 't1' });
+  let fe = monitor.snapshot.agents.find((a) => a.id === 'Frontend Developer');
+  assert.equal(fe.status, 'working');
+  assert.equal(fe.activity.id, 'searching', '依真實工具顯示搜尋資料中');
+  send({ hook_event_name: 'PostToolUse', agent_id: 'a1', agent_type: 'Frontend Developer', tool_name: 'Write', tool_input: { file_path: '/x/index.html', content: '秘密內容'.repeat(100) }, tool_response: { ok: 1 } });
+  const ev = db.prepare('SELECT * FROM hook_events').all();
+  assert.ok(!JSON.stringify(ev).includes('秘密內容'), '不保存檔案內容');
+  send({ hook_event_name: 'SubagentStop', agent_id: 'a1', agent_type: 'Frontend Developer', last_assistant_message: '做好了' });
+  const inst = monitor.hooks.instances().find((i) => i.agentId === 'a1');
+  assert.equal(inst.status, 'finished');
+  assert.match(inst.statusLabel, /未驗收/);
+  assert.deepEqual(inst.files, ['/x/index.html']);
+  fe = monitor.snapshot.agents.find((a) => a.id === 'Frontend Developer');
+  assert.notEqual(fe.status, 'working');
+  assert.throws(() => monitor.ingestHook({ hook_event_name: 'Bogus', session_id: 's' }));
+  // 工作階段結束：還在跑卻沒收到結束事件的子代理標成狀態未知
+  send({ hook_event_name: 'SubagentStart', agent_id: 'a2', agent_type: 'Content Creator' });
+  send({ hook_event_name: 'SessionEnd', reason: 'other' });
+  assert.equal(monitor.hooks.instances().find((i) => i.agentId === 'a2').status, 'unknown');
+});
+
+test('營運秘書：歡迎詞、三項決策來自真實任務；問員工依紀錄回答', async () => {
+  const { monitor, store, executor, tick } = setup();
+  executor.manual = true;
+  const t = store.create({ title: '做首頁', agentId: 'Frontend Developer' });
+  const p = store.create({ title: '要批准的', agentId: 'Content Creator', requiresApproval: true });
+  await tick();
+  monitor.rebuild();
+  const { buildWelcome, answerQuestion } = await import('../server/secretary.js');
+  const { buildDailyReport } = await import('../server/report.js');
+  const tasks = store.list({});
+  const report = buildDailyReport({ tasks, deliverables: [], runs: [], agents: monitor.snapshot.agents, meetings: [], sinceIso: null, nowMs: monitor.now() });
+  const w = buildWelcome({ report, agents: monitor.snapshot.agents, tasks, budget: monitor.scheduler.budgetState(), nowMs: monitor.now() });
+  assert.equal(w.greeting, '老闆，歡迎回到公司。以下是您離開期間的工作報告。');
+  assert.equal(w.sections.topDecisions[0].taskId, p.id);
+  assert.ok(w.sections.workingAgents.some((a) => a.id === 'Frontend Developer'));
+  const fe = monitor.snapshot.agents.find((a) => a.id === 'Frontend Developer');
+  const ans = answerQuestion({ question: 'now', agent: fe, tasks: store.list({ agentId: 'Frontend Developer' }), runs: [], deliverablesOf: () => [], nowMs: monitor.now() });
+  assert.match(ans.answer.join(''), new RegExp(`#${t.id}`));
+  const idle = answerQuestion({ question: 'next', agent: fe, tasks: [], runs: [], deliverablesOf: () => [], nowMs: monitor.now() });
+  assert.match(idle.answer[0], /沒有下一件/);
+});
