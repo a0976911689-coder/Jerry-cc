@@ -8,6 +8,7 @@ import { openDb, upsertRuns, recordScan, recentEvents, getSettings } from './db.
 import { TaskStore } from './tasks.js';
 import { Scheduler } from './scheduler.js';
 import { MeetingService } from './meetings.js';
+import { CeoPlanner } from './ceo.js';
 import { HookTracker } from './hooks.js';
 
 export class Monitor extends EventEmitter {
@@ -43,6 +44,9 @@ export class Monitor extends EventEmitter {
       db: this.db, store: this.store, now, agentExists: (id) => this.agentExists(id),
       defaultDirector: ['Software Architect', 'Agents Orchestrator'].find((n) => ids.has(n)) || null,
     });
+
+    // 執行長派工：派工任務交付後依 plan.json 建立下一批任務
+    this.ceo = new CeoPlanner({ db: this.db, store: this.store, now, agentExists: (id) => this.agentExists(id) });
 
     this.pendingRebuild = null;
     this.store.onChange((kind, payload) => {

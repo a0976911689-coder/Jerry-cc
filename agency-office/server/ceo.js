@@ -1,0 +1,80 @@
+// 執行長派工：plan_mode 的任務（例如「執行長每日派工」）交付後，系統讀它的 plan.json，建立下一批真實任務。
+// - 下一批要不要逐件批准：任務的 plan_auto（只有老闆本人建立時能開）決定；預設要批准。
+// - plan.json 某一項標 "plan": true，代表那一項也是派工／審查任務，交付後再接下一輪（例如各部門互相批判後，執行長決定是否還要修改）。
+// - 連續輪數有上限（MAX_PLAN_DEPTH），避免無限派工；每日預算上限照常生效。
+// - plan.json 的 tasks 為空陣列，代表執行長判定全部完成，不再派工。
+import { DELIVERED, safeReadFile } from './tasks.js';
+import { parsePlan } from './meetings.js';
+
+export const MAX_PLAN_DEPTH = 4;
+
+export class CeoPlanner {
+  constructor({ db, store, agentExists, now = () => Date.now() }) {
+    this.db = db;
+    this.store = store;
+    this.agentExists = agentExists;
+    this.now = now;
+    store.onChange((kind, t) => {
+      if (kind !== 'task' || !t || !t.planMode || !DELIVERED.includes(t.status)) return;
+      try { this.expand(t); } catch (err) { this.store.notify('error', `執行長派工 #${t.id} 無法建立下一批任務`, err.message, { taskId: t.id }); }
+    });
+  }
+
+  done(taskId, result) {
+    this.db.prepare('INSERT OR IGNORE INTO plan_runs (task_id, at, result) VALUES (?,?,?)').run(taskId, new Date(this.now()).toISOString(), result);
+  }
+
+  expand(t) {
+    if (this.db.prepare('SELECT 1 FROM plan_runs WHERE task_id = ?').get(t.id)) return; // 同一件只展開一次（重做或驗收不重複派工）
+    const dir = this.store.workspaceFor(t.id);
+    let text = null;
+    try { text = safeReadFile(dir, 'plan.json', 256 * 1024).toString('utf8'); } catch { /* 沒交 */ }
+    if (!text) {
+      this.done(t.id, 'no-plan');
+      this.store.notify('warning', `執行長派工 #${t.id} 沒有交出 plan.json`, '這一輪沒有建立新任務。', { taskId: t.id });
+      return;
+    }
+    let raw;
+    try { raw = JSON.parse(text); } catch { raw = null; }
+    const list = raw && (Array.isArray(raw) ? raw : raw.tasks);
+    if (Array.isArray(list) && list.length === 0) {
+      this.done(t.id, 'all-ok');
+      this.store.notify('info', `執行長判定這一輪工作全部完成（任務 #${t.id}）`, '沒有再派新任務。成果請到「交付物」驗收。', { taskId: t.id });
+      return;
+    }
+    const plan = parsePlan(text, this.agentExists);
+    if (!plan.ok) { this.done(t.id, `error: ${plan.error}`); throw new Error(plan.error); }
+    const depth = (t.triggerDepth || 0) + 1;
+    const byIndex = new Map();
+    const created = [];
+    const skipped = [...plan.skipped];
+    for (const p of plan.tasks) {
+      const lost = p.dependsOnIndex.filter((i) => !byIndex.has(i));
+      if (lost.length) { skipped.push(`第 ${p.index + 1} 項依賴的項目沒有建立`); continue; }
+      const nextRound = p.plan && depth < MAX_PLAN_DEPTH;
+      if (p.plan && !nextRound) skipped.push(`第 ${p.index + 1} 項要再開一輪，但已達 ${MAX_PLAN_DEPTH} 輪上限，改成一般任務，請老闆決定是否繼續`);
+      const task = this.store.create({
+        title: p.title, agentId: p.agentId, priority: p.priority, acceptance: p.acceptance,
+        instructions: `${p.instructions}\n\n（執行長派工：來自任務 #${t.id}「${t.title}」）${nextRound ? `\n\n${PLAN_FORMAT}` : ''}`,
+        source: 'system', requiresApproval: !t.planAuto, planMode: nextRound, planAuto: nextRound && t.planAuto,
+        triggerDepth: depth,
+        dueAt: p.deadlineHours ? new Date(this.now() + p.deadlineHours * 3600e3).toISOString() : null,
+        dependsOn: [t.id, ...p.dependsOnIndex.map((i) => byIndex.get(i))],
+      });
+      byIndex.set(p.index, task.id);
+      created.push(task.id);
+    }
+    this.done(t.id, JSON.stringify({ created, skipped }));
+    this.store.notify(t.planAuto ? 'info' : 'approval', `執行長派工 #${t.id}：建立 ${created.length} 項任務`,
+      `${t.planAuto ? '老闆已授權這一批直接開始（受每日預算限制）。' : '需要你批准才會開始。'}${skipped.length ? ` 略過：${skipped.join('；')}` : ''}`, { taskId: t.id });
+  }
+}
+
+/** 交給派工／審查任務的 plan.json 格式說明 */
+export const PLAN_FORMAT = [
+  '## 派工格式（一定要交）',
+  '在工作資料夾寫「plan.json」：{"tasks":[{"agent":"員工英文名稱（必須在公司名冊裡）","title":"任務名稱","instructions":"要做什麼、參考哪些前置成果","acceptance":"驗收標準","deadlineHours":24,"priority":2,"dependsOn":[本清單前面項目的索引，從 0 開始],"plan":false}]}，最多 20 項。',
+  '- "plan": true 只給「審查／決定下一步」的項目：它交付後系統會依它的 plan.json 再派下一輪。',
+  '- 判定全部合格、不需要再做事時，plan.json 寫 {"tasks":[]}。',
+  '- 另寫「執行長報告.md」：這一輪派了什麼、為什麼、預估花費。',
+].join('\n');

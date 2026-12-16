@@ -122,6 +122,8 @@ export function createApp(monitor, { allowedHosts = ['localhost', '127.0.0.1', '
   const str = (v) => (v === undefined || v === null ? '' : typeof v === 'string' ? v : (() => { throw new HttpError(400, '文字欄位格式錯誤'); })());
   on('POST', '/api/tasks', (_, __, body) => {
     const b = pick(body, ['title', 'instructions', 'acceptance', 'agentId', 'priority', 'dueAt', 'dependsOn']);
+    // 執行長派工任務：交付後依 plan.json 建立下一批任務。planAuto（下一批不用逐件批准）只有老闆在本機直接建立、且沒有要求批准時才算數
+    if (body && body.planMode === true) { b.planMode = true; b.planAuto = body.planAuto === true && body.requiresApproval !== true; }
     for (const k of ['title', 'instructions', 'acceptance', 'agentId']) if (b[k] !== undefined) b[k] = str(b[k]);
     // 外部（例如 Claude 連接器）只能把任務設成「要批准」，不能跳過批准
     const requiresApproval = body && body.requiresApproval === true ? true : undefined;
@@ -224,6 +226,7 @@ export function createApp(monitor, { allowedHosts = ['localhost', '127.0.0.1', '
       VALUES (?,?,?,?,?,?,?,?,1,?,?,?)`).run(title, agentId, String(b.instructions || ''), String(b.acceptance || ''), b.kind, every, atTime, trigger,
       // 排程產生的任務預設要老闆批准；只有老闆明確勾選「不用批准」才自動執行
       b.requiresApproval === false ? 0 : 1, next ? new Date(next).toISOString() : null, new Date(nowMs).toISOString());
+    if (b.planMode === true) db.prepare('UPDATE schedules SET plan_mode = 1 WHERE id = ?').run(r.lastInsertRowid);
     store.bossAction('schedule', { agentId, note: `排程 #${r.lastInsertRowid}：${title}` });
     return listSchedules().find((s) => s.id === Number(r.lastInsertRowid));
   });

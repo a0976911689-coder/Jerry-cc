@@ -204,6 +204,12 @@ function migrate(db) {
   const cols = new Set(db.prepare('PRAGMA table_info(tasks)').all().map((c) => c.name));
   // 觸發鏈深度：排程接續產生的任務一層一層往下記，超過上限就不再自動接續
   if (!cols.has('trigger_depth')) db.exec('ALTER TABLE tasks ADD COLUMN trigger_depth INTEGER NOT NULL DEFAULT 0');
+  // 執行長派工：plan_mode=1 的任務交付後，系統讀它的 plan.json 建立下一批任務；plan_auto=1 代表老闆已授權這批不用逐件批准
+  if (!cols.has('plan_mode')) db.exec('ALTER TABLE tasks ADD COLUMN plan_mode INTEGER NOT NULL DEFAULT 0');
+  if (!cols.has('plan_auto')) db.exec('ALTER TABLE tasks ADD COLUMN plan_auto INTEGER NOT NULL DEFAULT 0');
+  const scols = new Set(db.prepare('PRAGMA table_info(schedules)').all().map((c) => c.name));
+  if (!scols.has('plan_mode')) db.exec('ALTER TABLE schedules ADD COLUMN plan_mode INTEGER NOT NULL DEFAULT 0');
+  db.exec('CREATE TABLE IF NOT EXISTS plan_runs (task_id INTEGER PRIMARY KEY, at TEXT NOT NULL, result TEXT NOT NULL)');
   // 舊資料：有花費但沒有執行紀錄的任務，補一筆，讓每日花費算得到
   const hasRuns = db.prepare('SELECT COUNT(*) AS n FROM task_runs').get().n;
   if (!hasRuns) {

@@ -326,3 +326,36 @@ test('API：派工、操作、設定驗證、緊急停止、報告、績效、�
     server.close();
   }
 });
+
+test('執行長派工：plan.json 建立下一批；審查項目再接一輪；空清單代表全部完成', async () => {
+  let round = 0;
+  const { store, tick } = setup((task) => {
+    if (task.title === '執行長今日派工') return { files: { 'plan.json': JSON.stringify({ tasks: [
+      { agent: 'Frontend Developer', title: '做官網' },
+      { agent: 'Content Creator', title: '寫文案' },
+      { agent: 'Plan', title: '各部門互相批判後決定', dependsOn: [0, 1], plan: true },
+    ] }), '執行長報告.md': '派三項' } };
+    if (task.title === '各部門互相批判後決定') { round += 1; return { files: { 'plan.json': JSON.stringify({ tasks: [] }), '執行長報告.md': '全部合格' } }; }
+    return undefined;
+  });
+  const ceo = store.create({ title: '執行長今日派工', agentId: 'Plan', planMode: true, planAuto: true });
+  assert.equal(ceo.planMode, true);
+  for (let i = 0; i < 12; i++) await tick();
+  const all = store.list({});
+  const site = all.find((t) => t.title === '做官網');
+  const review = all.find((t) => t.title === '各部門互相批判後決定');
+  assert.ok(site && review, '依 plan.json 建立了任務');
+  assert.equal(site.source, 'system');
+  assert.ok(['review', 'accepted'].includes(site.status), '老闆授權的批次直接執行');
+  assert.equal(review.planMode, true, '審查項目會再接一輪');
+  assert.equal(round, 1);
+  assert.equal(all.filter((t) => t.title === '做官網').length, 1, '交付後不重複派工');
+});
+
+test('執行長派工：沒有老闆授權時，下一批任務要等批准', async () => {
+  const { store, tick } = setup(() => ({ files: { 'plan.json': JSON.stringify({ tasks: [{ agent: 'Content Creator', title: '寫文案' }] }) } }));
+  store.create({ title: '每日派工', agentId: 'Plan', planMode: true });
+  for (let i = 0; i < 6; i++) await tick();
+  const t = store.list({}).find((x) => x.title === '寫文案');
+  assert.equal(t.status, 'pending_approval');
+});
