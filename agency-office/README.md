@@ -27,6 +27,37 @@ E2E_TASK_MS=12000 node --no-warnings test/e2e/fake-server.mjs &   # 預設埠 87
 NODE_PATH=$(npm root -g) node test/e2e/ui.e2e.cjs docs/evidence/phase2-7
 ```
 
+## V2：接到 Claude（固定入口、對話內 3D、執行長派工）
+
+驗收結果見 `docs/V2驗收報告.md`。
+
+**最快的用法（Claude Code）**：在 `agency-office` 資料夾開 Claude Code，就會自動：
+- 執行 SessionStart Hook：沒開的後端會自動在背景啟動，並附上營運秘書的接待報告與辦公室網址。
+- 載入 `.mcp.json` 的 `agency-office` 連接器（16 個工具：open_office、assign_task、approve_task、emergency_stop…）。
+- 可用 Skills：`/office`、`/briefing`、`/office-agents`、`/deliveries`、`/meeting`、`/approve`。
+
+**任何資料夾、Claude Desktop 都要能用**：
+
+```bash
+node scripts/install-claude.mjs          # 先預覽會改哪些設定（不寫入）
+node scripts/install-claude.mjs --apply  # 寫入（每個檔案先備份成 .bak-時間）
+node scripts/install-claude.mjs --uninstall --apply   # 移除
+```
+
+這會加上：使用者層 Hooks、`claude mcp add --scope user agency-office`、Claude Desktop 的連接器設定，以及個人 Skills。Claude Desktop 支援 MCP Apps，`open_office` 會在對話框裡顯示 3D 辦公室；Claude Code 終端機只顯示文字報告與網址。claude.ai 網頁版只能接「遠端 HTTPS」連接器，要把辦公室開放到網路上，需要老闆另外決定，目前沒有做。
+
+**Windows**：
+- 一鍵開啟：雙擊 `scripts\windows\開啟辦公室.cmd`。
+- 登入後自動在背景啟動：`powershell -ExecutionPolicy Bypass -File scripts\windows\install-autostart.ps1`（移除加 `-Uninstall`）。
+
+**執行長派工**：
+- 排程「執行長每日派工」每天 07:43 由執行長（Studio Producer）讀過去 24 小時的成果，交出 `plan.json`，系統依清單建立任務。
+- 標 `"plan": true` 的項目（例如各部門互相批判後的「執行長裁決」）交付後會再接下一輪，最多 4 輪；交出空清單代表全部完成。
+- 每日排程派出的任務預設要老闆批准；老闆親自交辦、並授權「直接開始」的那一批不用逐件批准。
+- 每日與單件預算上限照常生效。
+
+**重新建置對話框內的介面**（改了 `web/` 之後）：`npm run build:app`
+
 ## 環境變數
 
 | 變數 | 預設 | 用途 |
