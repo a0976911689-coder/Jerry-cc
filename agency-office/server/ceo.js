@@ -7,6 +7,8 @@ import { DELIVERED, safeReadFile } from './tasks.js';
 import { parsePlan } from './meetings.js';
 
 export const MAX_PLAN_DEPTH = 4;
+/** 一條派工鏈（從第一件派工任務算起）最多自動建立幾件免批准任務；超過的一律要老闆批准 */
+export const MAX_CHAIN_AUTO_TASKS = 40;
 
 export class CeoPlanner {
   constructor({ db, store, agentExists, now = () => Date.now() }) {
@@ -45,18 +47,24 @@ export class CeoPlanner {
     const plan = parsePlan(text, this.agentExists);
     if (!plan.ok) { this.done(t.id, `error: ${plan.error}`); throw new Error(plan.error); }
     const depth = (t.triggerDepth || 0) + 1;
+    const root = t.planRoot || t.id;
+    const chainCount = this.db.prepare('SELECT COUNT(*) AS n FROM tasks WHERE plan_root = ?').get(root).n;
+    const auto = Boolean(t.planAuto) && chainCount + plan.tasks.length <= MAX_CHAIN_AUTO_TASKS;
+    let roundsLeft = 1; // 每一輪只允許一項「再開下一輪」，避免派工數量指數成長
     const byIndex = new Map();
     const created = [];
     const skipped = [...plan.skipped];
     for (const p of plan.tasks) {
       const lost = p.dependsOnIndex.filter((i) => !byIndex.has(i));
       if (lost.length) { skipped.push(`第 ${p.index + 1} 項依賴的項目沒有建立`); continue; }
-      const nextRound = p.plan && depth < MAX_PLAN_DEPTH;
-      if (p.plan && !nextRound) skipped.push(`第 ${p.index + 1} 項要再開一輪，但已達 ${MAX_PLAN_DEPTH} 輪上限，改成一般任務，請老闆決定是否繼續`);
+      const nextRound = p.plan && depth < MAX_PLAN_DEPTH && roundsLeft > 0;
+      if (nextRound) roundsLeft -= 1;
+      else if (p.plan && depth < MAX_PLAN_DEPTH) skipped.push(`第 ${p.index + 1} 項也要求再開一輪，但每輪只允許一項，改成一般任務`);
+      if (p.plan && depth >= MAX_PLAN_DEPTH) skipped.push(`第 ${p.index + 1} 項要再開一輪，但已達 ${MAX_PLAN_DEPTH} 輪上限，改成一般任務，請老闆決定是否繼續`);
       const task = this.store.create({
         title: p.title, agentId: p.agentId, priority: p.priority, acceptance: p.acceptance,
         instructions: `${p.instructions}\n\n（執行長派工：來自任務 #${t.id}「${t.title}」）${nextRound ? `\n\n${PLAN_FORMAT}` : ''}`,
-        source: 'system', requiresApproval: !t.planAuto, planMode: nextRound, planAuto: nextRound && t.planAuto,
+        source: 'system', requiresApproval: !auto, planMode: nextRound, planAuto: nextRound && auto, planRoot: root,
         triggerDepth: depth,
         dueAt: p.deadlineHours ? new Date(this.now() + p.deadlineHours * 3600e3).toISOString() : null,
         dependsOn: [t.id, ...p.dependsOnIndex.map((i) => byIndex.get(i))],
@@ -65,8 +73,9 @@ export class CeoPlanner {
       created.push(task.id);
     }
     this.done(t.id, JSON.stringify({ created, skipped }));
-    this.store.notify(t.planAuto ? 'info' : 'approval', `執行長派工 #${t.id}：建立 ${created.length} 項任務`,
-      `${t.planAuto ? '老闆已授權這一批直接開始（受每日預算限制）。' : '需要你批准才會開始。'}${skipped.length ? ` 略過：${skipped.join('；')}` : ''}`, { taskId: t.id });
+    if (t.planAuto && !auto) skipped.push(`這條派工鏈自動建立的任務會超過 ${MAX_CHAIN_AUTO_TASKS} 件上限，這一批改成要老闆批准`);
+    this.store.notify(auto ? 'info' : 'approval', `執行長派工 #${t.id}：建立 ${created.length} 項任務`,
+      `${auto ? '老闆已授權這一批直接開始（受每日預算限制）。' : '需要你批准才會開始。'}${skipped.length ? ` 略過：${skipped.join('；')}` : ''}`, { taskId: t.id });
   }
 }
 

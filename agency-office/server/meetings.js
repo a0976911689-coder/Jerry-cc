@@ -34,7 +34,7 @@ export function parsePlan(text, agentExists) {
     if (instructions.length > PLAN_TEXT_LIMIT) { skipped.push(`第 ${i + 1} 項的說明超過 ${PLAN_TEXT_LIMIT} 字`); continue; }
     const hours = Number(t.deadlineHours);
     tasks.push({
-      index: i, agentId, title: title.slice(0, 200), plan: Boolean(t.plan), instructions, acceptance: String(t.acceptance || '').slice(0, 2000),
+      index: i, agentId, title: title.slice(0, 200), plan: t.plan === true, instructions, acceptance: String(t.acceptance || '').slice(0, 2000),
       priority: [1, 2, 3].includes(Number(t.priority)) ? Number(t.priority) : 2,
       deadlineHours: Number.isFinite(hours) && hours > 0 ? Math.min(hours, 24 * 60) : null,
       dependsOnIndex: Array.isArray(t.dependsOn) ? t.dependsOn.map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n < i) : [],

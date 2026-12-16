@@ -461,7 +461,7 @@ test('Hooks 事件：子代理開始→工具→結束，產生執行實例；�
   send({ hook_event_name: 'SessionStart', source: 'startup' });
   send({ hook_event_name: 'SubagentStart', agent_id: 'a1', agent_type: 'Frontend Developer' });
   send({ hook_event_name: 'PreToolUse', agent_id: 'a1', agent_type: 'Frontend Developer', tool_name: 'Grep', tool_input: { pattern: 'TODO' }, tool_use_id: 't1' });
-  let fe = monitor.snapshot.agents.find((a) => a.id === 'Frontend Developer');
+  let fe = (monitor.rebuild(), monitor.snapshot).agents.find((a) => a.id === 'Frontend Developer');
   assert.equal(fe.status, 'working');
   assert.equal(fe.activity.id, 'searching', '依真實工具顯示搜尋資料中');
   send({ hook_event_name: 'PostToolUse', agent_id: 'a1', agent_type: 'Frontend Developer', tool_name: 'Write', tool_input: { file_path: '/x/index.html', content: '秘密內容'.repeat(100) }, tool_response: { ok: 1 } });
@@ -472,7 +472,7 @@ test('Hooks 事件：子代理開始→工具→結束，產生執行實例；�
   assert.equal(inst.status, 'finished');
   assert.match(inst.statusLabel, /未驗收/);
   assert.deepEqual(inst.files, ['/x/index.html']);
-  fe = monitor.snapshot.agents.find((a) => a.id === 'Frontend Developer');
+  fe = (monitor.rebuild(), monitor.snapshot).agents.find((a) => a.id === 'Frontend Developer');
   assert.notEqual(fe.status, 'working');
   assert.throws(() => monitor.ingestHook({ hook_event_name: 'Bogus', session_id: 's' }));
   // 工作階段結束：還在跑卻沒收到結束事件的子代理標成狀態未知

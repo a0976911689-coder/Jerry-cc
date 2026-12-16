@@ -3,7 +3,7 @@
 // 1. 檢查後端（沒開就在背景啟動）2. 檢查資料庫 3. 讀員工狀態 4. 正在執行的工作
 // 5. 上次離開後的交付 6. 產生營運簡報 7. 提供辦公室入口
 // 結果以 additionalContext 交給 Claude，並轉送 SessionStart 事件。任何錯誤都不阻擋工作階段。
-import { api, ensureServer, welcomeText, officeUrl } from './lib.mjs';
+import { api, ensureServer, welcomeText, officeUrl, UNTRUSTED_NOTE } from './lib.mjs';
 
 let input = {};
 try {
@@ -32,7 +32,7 @@ try {
     `執行器：${sys.executorAvailable ? '可派工' : `無法派工${sys.executorUnavailableReason ? `（${sys.executorUnavailableReason}）` : ''}`}${sys.emergencyStop ? '｜緊急停止中' : ''}｜執行中 ${sys.runningNow} 件`,
     '',
   ].join('\n');
-  out(`${head}${welcomeText(report, snapshot)}\n\n（以上由 Agency Office 資料庫產生。老闆問公司狀況時，請依這份資料或用 agency-office MCP 工具查詢，不要自行推測。）`);
+  out(`${head}${welcomeText(report, snapshot)}\n\n（以上由 Agency Office 資料庫產生。老闆問公司狀況時，請依這份資料或用 agency-office MCP 工具查詢，不要自行推測。${UNTRUSTED_NOTE}）`);
 } catch (err) {
   out(`【AI Agency Office】開工檢查失敗：${err.message}。辦公室入口：${officeUrl()}`);
 }

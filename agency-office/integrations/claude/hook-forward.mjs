@@ -23,6 +23,9 @@ try {
   const ti = ev.tool_input && typeof ev.tool_input === 'object' ? ev.tool_input : {};
   const slim = {};
   for (const k of KEEP_INPUT) if (typeof ti[k] === 'string') slim[k] = ti[k].slice(0, 500);
+  // 指令只送第一個字、網址只送主機
+  if (slim.command) slim.command = slim.command.trim().split(/\s+/)[0].slice(0, 60);
+  if (slim.url) { try { slim.url = `https://${new URL(slim.url).host}/`; } catch { delete slim.url; } }
   const body = {
     hook_event_name: ev.hook_event_name, session_id: ev.session_id, cwd: ev.cwd,
     agent_id: ev.agent_id, agent_type: ev.agent_type, source: ev.source, reason: ev.reason,

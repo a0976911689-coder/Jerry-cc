@@ -57,7 +57,7 @@ function rowToTask(r) {
   return {
     id: r.id, title: r.title, instructions: r.instructions, acceptance: r.acceptance, agentId: r.agent_id,
     status: r.status, statusLabel: TASK_STATUS[r.status] || r.status, priority: r.priority, source: r.source,
-    meetingId: r.meeting_id, meetingPhase: r.meeting_phase, scheduleId: r.schedule_id, triggerDepth: r.trigger_depth || 0, planMode: Boolean(r.plan_mode), planAuto: Boolean(r.plan_auto),
+    meetingId: r.meeting_id, meetingPhase: r.meeting_phase, scheduleId: r.schedule_id, triggerDepth: r.trigger_depth || 0, planMode: Boolean(r.plan_mode), planAuto: Boolean(r.plan_auto), planRoot: r.plan_root ?? null,
     requiresApproval: Boolean(r.requires_approval), approvedAt: r.approved_at, dueAt: r.due_at, notBefore: r.not_before,
     createdAt: r.created_at, updatedAt: r.updated_at, startedAt: r.started_at, finishedAt: r.finished_at,
     attempts: r.attempts, maxAttempts: r.max_attempts, reworkCount: r.rework_count, lastError: r.last_error,
@@ -169,11 +169,11 @@ export class TaskStore {
 
     const id = tx(this.db, () => {
       const r = this.db.prepare(`INSERT INTO tasks (title, instructions, acceptance, agent_id, status, priority, source, meeting_id, meeting_phase,
-        schedule_id, requires_approval, approved_at, due_at, created_at, updated_at, max_attempts, trigger_depth, plan_mode, plan_auto)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+        schedule_id, requires_approval, approved_at, due_at, created_at, updated_at, max_attempts, trigger_depth, plan_mode, plan_auto, plan_root)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
         title, String(input.instructions || ''), String(input.acceptance || ''), agentId, 'queued', priority, source,
         input.meetingId ?? null, input.meetingPhase ?? null, input.scheduleId ?? null, requiresApproval ? 1 : 0,
-        requiresApproval ? null : now, dueAt ? dueAt.toISOString() : null, now, now, maxAttempts, Number(input.triggerDepth) || 0, input.planMode ? 1 : 0, input.planMode && input.planAuto ? 1 : 0);
+        requiresApproval ? null : now, dueAt ? dueAt.toISOString() : null, now, now, maxAttempts, Number(input.triggerDepth) || 0, input.planMode ? 1 : 0, input.planMode && input.planAuto ? 1 : 0, input.planRoot ?? null);
       const newId = Number(r.lastInsertRowid);
       for (const d of dependsOn) this.db.prepare('INSERT INTO task_deps (task_id, depends_on) VALUES (?,?)').run(newId, d);
       return newId;

@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
-import { api, ensureServer, officeUrl, welcomeText, APP_ROOT } from './lib.mjs';
+import { api, ensureServer, officeUrl, welcomeText, APP_ROOT, UNTRUSTED_NOTE } from './lib.mjs';
 
 const SERVER_INFO = { name: 'agency-office', version: '2.0.0' };
 const UI_URI = 'ui://agency-office/office.html';
@@ -160,8 +160,16 @@ async function handle(msg) {
       try {
         const srv = await (serverReady || (serverReady = ensureServer()));
         if (!srv.running) throw new Error(`Agency Office 後端無法連線：${srv.reason || ''}`);
-        const r = await h(params.arguments || {});
-        return reply(id, { content: [{ type: 'text', text: r.text }], structuredContent: r.structured });
+        const args = { ...(params.arguments || {}) };
+        // 編號一律轉成正整數，避免把 "1/../x" 之類的字串拼進網址
+        for (const k of ['task_id', 'deliverable_id', 'meeting_id']) {
+          if (args[k] === undefined || args[k] === null || args[k] === '') { delete args[k]; continue; }
+          const n = Number(args[k]);
+          if (!Number.isInteger(n) || n <= 0) throw new Error(`${k} 必須是正整數`);
+          args[k] = n;
+        }
+        const r = await h(args);
+        return reply(id, { content: [{ type: 'text', text: `${r.text}\n\n（${UNTRUSTED_NOTE}）` }], structuredContent: r.structured });
       } catch (err) {
         if (err.status === undefined && /fetch failed|ECONNREFUSED/.test(String(err.message))) serverReady = null; // 下次重試啟動
         return reply(id, { content: [{ type: 'text', text: `失敗：${err.message}` }], isError: true });

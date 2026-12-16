@@ -90,7 +90,11 @@ export class Monitor extends EventEmitter {
   /** 收到 Claude Code Hooks 事件：記錄並立即更新快照 */
   ingestHook(body) {
     const r = this.hooks.ingest(body);
-    this.rebuild();
+    // 平行子代理每秒可能有幾十個工具事件：合併成 200ms 一次重建
+    if (!this.pendingRebuild && !this.closed) {
+      this.pendingRebuild = setTimeout(() => { this.pendingRebuild = null; if (!this.closed) this.rebuild(); }, 200);
+      this.pendingRebuild.unref?.();
+    }
     return r;
   }
 

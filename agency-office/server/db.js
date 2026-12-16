@@ -206,6 +206,7 @@ function migrate(db) {
   if (!cols.has('trigger_depth')) db.exec('ALTER TABLE tasks ADD COLUMN trigger_depth INTEGER NOT NULL DEFAULT 0');
   // 執行長派工：plan_mode=1 的任務交付後，系統讀它的 plan.json 建立下一批任務；plan_auto=1 代表老闆已授權這批不用逐件批准
   if (!cols.has('plan_mode')) db.exec('ALTER TABLE tasks ADD COLUMN plan_mode INTEGER NOT NULL DEFAULT 0');
+  if (!cols.has('plan_root')) db.exec('ALTER TABLE tasks ADD COLUMN plan_root INTEGER');
   if (!cols.has('plan_auto')) db.exec('ALTER TABLE tasks ADD COLUMN plan_auto INTEGER NOT NULL DEFAULT 0');
   const scols = new Set(db.prepare('PRAGMA table_info(schedules)').all().map((c) => c.name));
   if (!scols.has('plan_mode')) db.exec('ALTER TABLE schedules ADD COLUMN plan_mode INTEGER NOT NULL DEFAULT 0');

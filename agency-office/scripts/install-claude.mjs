@@ -39,7 +39,8 @@ function readJson(file) {
   if (!fs.existsSync(file)) return {};
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { throw new Error(`${file} 不是有效的 JSON，為了安全不修改：${e.message}`); }
 }
-const ours = (h) => JSON.stringify(h).includes('integrations/claude/');
+// 只認這個安裝位置的整合程式
+const ours = (h) => { const s = JSON.stringify(h).replace(/\\\\/g, '/'); return s.includes(INT.replace(/\\/g, '/')); };
 
 // ---------- 1. Hooks ----------
 function hooks() {
@@ -83,7 +84,7 @@ function desktop() {
   const c = readJson(file);
   c.mcpServers = c.mcpServers || {};
   if (UNINSTALL) delete c.mcpServers[MARK];
-  else c.mcpServers[MARK] = { command: process.execPath, args: [path.join(INT, 'mcp-server.mjs')], env: { AGENCY_URL: process.env.AGENCY_URL || 'http://127.0.0.1:8787' } };
+  else c.mcpServers[MARK] = { command: process.execPath, args: [path.join(INT, 'mcp-server.mjs')], env: { AGENCY_URL: process.env.AGENCY_URL || 'http://127.0.0.1:8787', ...(process.env.AGENCY_TOKEN ? { AGENCY_TOKEN: process.env.AGENCY_TOKEN } : {}) } };
   backupAndWrite(file, `${JSON.stringify(c, null, 2)}\n`);
   plan.push('  Claude Desktop 要完全關閉再打開才會載入');
 }
@@ -94,7 +95,7 @@ function skills() {
   for (const name of fs.readdirSync(src)) {
     const dest = path.join(HOME, '.claude', 'skills', name, 'SKILL.md');
     if (fs.existsSync(dest) && !fs.readFileSync(dest, 'utf8').includes('AI Agency Office')) { plan.push(`略過 ${dest}（已有同名的其他 Skill，不覆蓋）`); continue; }
-    if (UNINSTALL) { plan.push(`刪除 ${dest}`); if (APPLY && fs.existsSync(dest)) fs.rmSync(path.dirname(dest), { recursive: true }); continue; }
+    if (UNINSTALL) { plan.push(`刪除 ${dest}`); if (APPLY && fs.existsSync(dest)) { fs.unlinkSync(dest); try { fs.rmdirSync(path.dirname(dest)); } catch { /* 資料夾裡還有其他檔案就保留 */ } } continue; }
     const body = fs.readFileSync(path.join(src, name, 'SKILL.md'), 'utf8').replaceAll('node integrations/claude/office-cli.mjs', `${node} ${q(path.join(INT, 'office-cli.mjs'))}`);
     plan.push(`寫入 ${dest}`);
     if (APPLY) { fs.mkdirSync(path.dirname(dest), { recursive: true }); fs.writeFileSync(dest, body); }

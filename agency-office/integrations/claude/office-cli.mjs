@@ -20,7 +20,7 @@ switch (cmd) {
   case 'open': {
     const [report, snapshot] = await Promise.all([api('GET', '/api/report'), api('GET', '/api/snapshot')]);
     console.log(welcomeText(report, snapshot));
-    if (!rest.includes('--no-browser')) openBrowser(officeUrl());
+    if (!rest.includes('--no-browser')) openBrowser(officeUrl({ withToken: true }));
     break;
   }
   case 'briefing': {

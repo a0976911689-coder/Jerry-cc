@@ -359,3 +359,32 @@ test('執行長派工：沒有老闆授權時，下一批任務要等批准', as
   const t = store.list({}).find((x) => x.title === '寫文案');
   assert.equal(t.status, 'pending_approval');
 });
+
+test('執行長派工：每輪只接一項下一輪、"plan":"false" 不算、整條鏈超過上限改成要批准', async () => {
+  const { MAX_CHAIN_AUTO_TASKS } = await import('../server/ceo.js');
+  const { store, tick } = setup((task) => {
+    if (task.title === '派工') return { files: { 'plan.json': JSON.stringify({ tasks: [
+      { agent: 'Plan', title: '審查A', plan: true },
+      { agent: 'Plan', title: '審查B', plan: true },
+      { agent: 'Plan', title: '字串假', plan: 'false' },
+    ] }) } };
+    // 每份 plan 最多 20 項：審查A 派 20 項（含一項再開一輪），那一輪再派 20 項就超過整條鏈 40 件上限
+    if (task.title === '審查A') return { files: { 'plan.json': JSON.stringify({ tasks: Array.from({ length: 20 }, (_, i) => ({ agent: i === 0 ? 'Plan' : 'Content Creator', title: `第二批${i}`, plan: i === 0 })) }) } };
+    if (task.title === '第二批0') return { files: { 'plan.json': JSON.stringify({ tasks: Array.from({ length: 20 }, (_, i) => ({ agent: 'Content Creator', title: `大量${i}` })) }) } };
+    return { files: { 'plan.json': JSON.stringify({ tasks: [] }) } };
+  });
+  store.create({ title: '派工', agentId: 'Plan', planMode: true, planAuto: true });
+  for (let i = 0; i < 30; i++) await tick();
+  const all = store.list({});
+  const a = all.find((t) => t.title === '審查A');
+  const b = all.find((t) => t.title === '審查B');
+  const f = all.find((t) => t.title === '字串假');
+  assert.equal(a.planMode, true, '第一項可以接下一輪');
+  assert.equal(b.planMode, false, '第二項改成一般任務');
+  assert.equal(f.planMode, false, '"false" 字串不算要再開一輪');
+  const bulk = store.list({}).filter((t) => t.title.startsWith('大量'));
+  assert.equal(MAX_CHAIN_AUTO_TASKS, 40);
+  assert.equal(bulk.length, 20);
+  assert.ok(store.list({}).filter((t) => t.title.startsWith('第二批')).every((t) => t.status !== 'pending_approval'), '上限內的批次照常直接執行');
+  assert.ok(bulk.every((t) => t.status === 'pending_approval'), '超過整條鏈上限的批次要等老闆批准');
+});

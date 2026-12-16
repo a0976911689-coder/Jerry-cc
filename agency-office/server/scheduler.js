@@ -340,10 +340,12 @@ export class Scheduler {
         let dependsOn = [];
         if (sc.plan_mode) {
           const since = new Date(nowMs - 24 * 3600e3).toISOString();
-          dependsOn = this.db.prepare("SELECT id FROM tasks WHERE status IN ('review','accepted') AND finished_at >= ? ORDER BY finished_at DESC LIMIT 10").all(since).map((r) => r.id);
+          // 只依賴已驗收的成果；等驗收的只列出來，避免老闆退回重做時派工任務被卡住或判失敗
+          dependsOn = this.db.prepare("SELECT id FROM tasks WHERE status = 'accepted' AND finished_at >= ? ORDER BY finished_at DESC LIMIT 10").all(since).map((r) => r.id);
+          const inReview = this.db.prepare("SELECT id, title, agent_id FROM tasks WHERE status = 'review' ORDER BY finished_at DESC LIMIT 15").all();
           const count = (st) => this.db.prepare(`SELECT COUNT(*) AS n FROM tasks WHERE status IN (${st.map(() => '?').join(',')})`).get(...st).n;
           const failed = this.db.prepare("SELECT id, title, agent_id, last_error FROM tasks WHERE status = 'failed' AND updated_at >= ? LIMIT 10").all(since);
-          instructions += `\n\n## 公司目前狀況（系統自動附上，${new Date(nowMs).toISOString()}）\n- 過去 24 小時交付：${dependsOn.length} 件（成果副本在工作資料夾的前置成果資料夾）\n- 等老闆批准：${count(['pending_approval'])} 件；等老闆驗收：${count(['review'])} 件；排隊或執行中：${count(['queued', 'blocked', 'running'])} 件\n- 過去 24 小時失敗：${failed.length ? failed.map((x) => `#${x.id}「${x.title}」（${x.agent_id}）：${x.last_error || '未記錄'}`).join('；') : '無'}\n- 今日預算：每日上限 US${s.dailyBudgetUsd}，單一任務上限 US${s.taskBudgetUsd}`;
+          instructions += `\n\n## 公司目前狀況（系統自動附上，${new Date(nowMs).toISOString()}）\n- 過去 24 小時已驗收：${dependsOn.length} 件（成果副本在工作資料夾的前置成果資料夾）\n- 已交付、等老闆驗收（還不能當定案依據）：${inReview.length ? inReview.map((x) => `#${x.id}「${x.title}」（${x.agent_id}）`).join('；') : '無'}\n- 等老闆批准：${count(['pending_approval'])} 件；等老闆驗收：${count(['review'])} 件；排隊或執行中：${count(['queued', 'blocked', 'running'])} 件\n- 過去 24 小時失敗：${failed.length ? failed.map((x) => `#${x.id}「${x.title}」（${x.agent_id}）：${x.last_error || '未記錄'}`).join('；') : '無'}\n- 今日預算：每日上限 US${s.dailyBudgetUsd}，單一任務上限 US${s.taskBudgetUsd}`;
         }
         this.store.create({ title: sc.title, instructions, acceptance: sc.acceptance, agentId: sc.agent_id, source: 'schedule', scheduleId: sc.id, requiresApproval: Boolean(sc.requires_approval), planMode: Boolean(sc.plan_mode), dependsOn });
       } catch (err) {

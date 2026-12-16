@@ -56,11 +56,12 @@ export function normalizeHookEvent(body) {
   const ti = body.tool_input && typeof body.tool_input === 'object' ? body.tool_input : {};
   const filePath = typeof ti.file_path === 'string' ? clip(ti.file_path, 500) : typeof ti.notebook_path === 'string' ? clip(ti.notebook_path, 500) : null;
   let summary = null;
-  if (typeof ti.command === 'string') summary = ti.command;
+  // 指令只記第一個字、網址只記主機：完整內容可能含檔案內容或憑證
+  if (typeof ti.command === 'string') summary = `指令：${ti.command.trim().split(/\s+/)[0].slice(0, 60)}`;
   else if (typeof ti.description === 'string') summary = ti.description;
   else if (typeof ti.pattern === 'string') summary = ti.pattern;
   else if (typeof ti.query === 'string') summary = ti.query;
-  else if (typeof ti.url === 'string') summary = ti.url;
+  else if (typeof ti.url === 'string') { try { summary = `網址：${new URL(ti.url).host}`; } catch { summary = '網址'; } }
   else if (filePath) summary = filePath;
   if (event === 'SessionStart') summary = `啟動方式：${body.source || '未記錄'}`;
   if (event === 'SessionEnd') summary = `結束原因：${body.reason || '未記錄'}`;
@@ -92,6 +93,10 @@ export class HookTracker {
   ingest(body) {
     const e = normalizeHookEvent(body);
     const at = this.iso();
+    // Hook 事件只保留 7 天（每 500 筆清一次）
+    if (((this.ingested = (this.ingested || 0) + 1) % 500) === 1) {
+      this.db.prepare('DELETE FROM hook_events WHERE at < ?').run(new Date(this.now() - 7 * 86400e3).toISOString());
+    }
     this.db.prepare(`INSERT INTO hook_events (at, event, session_id, agent_id, agent_type, tool_name, tool_use_id, summary, file_path, error, cwd)
       VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(at, e.event, e.sessionId, e.agentId, e.agentType, e.toolName, e.toolUseId, e.summary, e.filePath, e.error, e.cwd);
     // 子代理內的事件帶 agent_id；沒有的是主代理（老闆正在對話的 Claude）
