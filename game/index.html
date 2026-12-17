@@ -1203,7 +1203,7 @@ function frame(now){
 }
 if(!reduce){let sd=1;setInterval(()=>{sd=sd%4+1;const w=$('#wob');if(w)w.setAttribute('seed',sd)},170)}
 resize();setWalkUI(false);
-const SITE='https://yingzai-fruit-game.netlify.app/';
+const SITE='https://jerry-cc.pages.dev/';
 const LS={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const QP=(()=>{try{return new URLSearchParams(location.search)}catch(e){return new URLSearchParams()}})();
@@ -1211,7 +1211,7 @@ const INV_FROM=(QP.get('from')||'').replace(/[\u0000-\u001f]/g,'').trim().slice(
 let myId=LS.get('yz_id');if(!myId){myId='p'+Array.from({length:22},()=>'0123456789abcdef'[Math.floor(Math.random()*16)]).join('');LS.set('yz_id',myId)}
 let myName=LS.get('yz_name')||'';
 const invited=!!INV_FROM&&INV_ID!==myId;
-function shareURL(){const own=/^https?:$/.test(location.protocol)&&/netlify\.app$|github\.io$/.test(location.hostname);const base=own?location.origin+location.pathname:SITE;return `${base}?inv=${myId}&from=${encodeURIComponent(myName||'水果老闆')}`}
+function shareURL(){const own=/^https?:$/.test(location.protocol)&&/netlify\.app$|github\.io$|workers\.dev$|pages\.dev$/.test(location.hostname);const base=own?location.origin+location.pathname:SITE;return `${base}?inv=${myId}&from=${encodeURIComponent(myName||'水果老闆')}`}
 async function shareInvite(){const url=shareURL(),text=`${myName||'我'}邀請你來英仔果子行當水果小店長！`;
  try{if(navigator.share){await navigator.share({title:'英仔果子行 水果小店長',text,url});return}}catch(e){if(e&&e.name==='AbortError')return}
  try{await navigator.clipboard.writeText(url);toast('邀請連結已複製，貼給朋友就可以囉！',3200)}catch(e){prompt('複製這個邀請連結給朋友：',url)}}
