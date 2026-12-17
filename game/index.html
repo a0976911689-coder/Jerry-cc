@@ -11,6 +11,9 @@
 <style>
 :root{color-scheme:light;--w:#722f37;--c:#faf6ef;--ink:#2a1d1a;--y:#ffcf3f;--g:#5fb84a;--f:'LXGW WenKai TC','Kaiti TC','PingFang TC','Noto Sans TC',sans-serif}
 [hidden]{display:none!important}
+.invb{background:#fff3c4;border:3px solid var(--ink);border-radius:14px;padding:8px 12px;margin:6px 0 10px;font-size:16px}
+.nm{display:block;margin:10px 0 4px;font-weight:700}.nm input{font:inherit;font-size:16px;padding:6px 10px;border:3px solid var(--ink);border-radius:10px;width:11em;margin-left:6px;background:#fff}
+.btn.sh{margin-top:8px;background:#fff;font-size:16px}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
 html,body{height:100%;margin:0;overflow:hidden;background:#2a1d1a}
 body{color:var(--ink);font:17px/1.4 var(--f);overscroll-behavior:none}
@@ -1174,7 +1177,8 @@ function endDay(){
  <p>評分 ${avg?avg.toFixed(1):'—'}・收服奧客 ${G.tamed} 位・跑掉的客人 ${G.lost} 位</p>
  <p class="note">${left.length?'剩下的貨：'+left.join('、')+'。放一晚品質會變差一點。':'貨全部賣光了！'}</p>
  <p>阿嬤：「${profit>500?'今天賺得不錯，明天早點去行口！':profit>=0?'有賺就好，慢慢來。':'今天虧了一點，明天進貨要算清楚喔。'}」</p>
- <button class="btn go" id="nd">隔天一早去行口</button>`);
+ <button class="btn go" id="nd">隔天一早去行口</button><button class="btn sh" id="shr2">邀請朋友一起玩</button>`);
+ $('#shr2').onclick=shareInvite;
  $('#nd').onclick=()=>{initAudio();hideOv();G.day++;G.dayRev=0;G.dayCost=0;G.lost=0;FK.forEach(k=>{G.inv[k].q=Math.max(1,G.inv[k].q-.5)});bgm(true);buildMarket()};
 }
 function invSheet(){
@@ -1199,14 +1203,28 @@ function frame(now){
 }
 if(!reduce){let sd=1;setInterval(()=>{sd=sd%4+1;const w=$('#wob');if(w)w.setAttribute('seed',sd)},170)}
 resize();setWalkUI(false);
+const SITE='https://a0976911689-coder.github.io/Jerry-cc/';
+const LS={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const QP=(()=>{try{return new URLSearchParams(location.search)}catch(e){return new URLSearchParams()}})();
+const INV_FROM=(QP.get('from')||'').replace(/[\u0000-\u001f]/g,'').trim().slice(0,12),INV_ID=(QP.get('inv')||'').replace(/[^a-z0-9]/gi,'').slice(0,32);
+let myId=LS.get('yz_id');if(!myId){myId='p'+Array.from({length:22},()=>'0123456789abcdef'[Math.floor(Math.random()*16)]).join('');LS.set('yz_id',myId)}
+let myName=LS.get('yz_name')||'';
+const invited=!!INV_FROM&&INV_ID!==myId;
+function shareURL(){const own=/^https?:$/.test(location.protocol)&&/netlify\.app$|github\.io$/.test(location.hostname);const base=own?location.origin+location.pathname:SITE;return `${base}?inv=${myId}&from=${encodeURIComponent(myName||'水果老闆')}`}
+async function shareInvite(){const url=shareURL(),text=`${myName||'我'}邀請你來英仔果子行當水果小店長！`;
+ try{if(navigator.share){await navigator.share({title:'英仔果子行 水果小店長',text,url});return}}catch(e){if(e&&e.name==='AbortError')return}
+ try{await navigator.clipboard.writeText(url);toast('邀請連結已複製，貼給朋友就可以囉！',3200)}catch(e){prompt('複製這個邀請連結給朋友：',url)}}
 const startCard=()=>showOv(`<div class="duo">${person(BOSS,'happy')}${person(GMA,'happy')}${person(PORTER,'happy')}</div>
-<h1>英仔果子行<small>水果小店長・第一人稱</small></h1>
+${invited?`<div class="invb">🍊 <b>${esc(INV_FROM)}</b> 邀請你來當水果小店長！朋友紅包 +$500</div>`:''}<h1>英仔果子行<small>水果小店長・第一人稱</small></h1>
 <p>你就是老闆！每天三段：</p>
 <div class="flow"><div><b>行口進貨</b>跟 5 家貨主開箱挑貨、喊價，阿勇免費幫搬</div><div><b>開車回攤位</b>駕駛座視角，閃開機車汽車</div><div><b>攤位營業</b>招呼好客人和奧客，走去備貨再交貨</div></div>
 <p class="note">${coarse?'左下搖桿走路，拖曳畫面轉頭，右下按鈕互動。':'WASD 走路，方向鍵或拖曳滑鼠轉頭，E 或點畫面互動。'}有音樂和音效，記得開聲音。起始資金 $5000。</p>
-${rd?'<button class="btn go" id="go">出發去行口！</button>':'<p><b>你的瀏覽器不支援 3D（WebGL），沒辦法開始遊戲。</b></p>'}`);
+<label class="nm">老闆的名字 <input id="nm" maxlength="12" placeholder="例如：傑瑞" value="${esc(myName)}"></label>
+${rd?'<button class="btn go" id="go">出發去行口！</button><button class="btn sh" id="shr">邀請朋友一起玩</button>':'<p><b>你的瀏覽器不支援 3D（WebGL），沒辦法開始遊戲。</b></p>'}`);
 startCard();
-if(rd)$('#go').onclick=()=>{initAudio();S.chime();hideOv();bgm(true);buildMarket()};
+const saveName=()=>{const v=($('#nm')?.value||'').trim().slice(0,12);myName=v;LS.set('yz_name',v)};
+if(rd){$('#go').onclick=()=>{saveName();if(invited&&!LS.get('yz_bonus_'+INV_ID)){G.money+=500;LS.set('yz_bonus_'+INV_ID,'1');setTimeout(()=>toast(`收到 ${INV_FROM} 的朋友紅包 $500！`,3200),4200)}initAudio();S.chime();hideOv();bgm(true);buildMarket()};$('#shr').onclick=()=>{saveName();shareInvite()}}
 (document.fonts?document.fonts.ready:Promise.resolve()).then(()=>{});
 requestAnimationFrame(t=>{last=t;frame(t)});
 }
